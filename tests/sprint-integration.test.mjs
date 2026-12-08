@@ -6,7 +6,7 @@ import { createGameClient } from '../network/client.js';
 import { createScoreSession } from '../network/score-session.js';
 import { getSprintBlock } from '../pages/index/sprint-course.js';
 
-async function loadGame({ client, scores, credentials, localStorage }) {
+async function loadGame({ client, scores, credentials, localStorage, wx }) {
   const file = new URL('../pages/index/index.ink', import.meta.url);
   const content = await readFile(file, 'utf8');
   const script = content.match(/<script setup>([\s\S]*?)<\/script>/)[1];
@@ -22,7 +22,7 @@ async function loadGame({ client, scores, credentials, localStorage }) {
     }
   }
   const code = script.replace(/import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];?/g, '').replace('export default', 'return');
-  const definition = new Function(...names, 'localStorage', code)(...values, localStorage);
+  const definition = new Function(...names, 'localStorage', 'wx', code)(...values, localStorage, wx);
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value); },
     paint() {}, queueFrame() {}, showScene() {}, prepareRound() { this.phase = 'cue'; } };
   page.onLoad({});
@@ -117,12 +117,12 @@ test('starting offline during a Rokid account check never adopts its late cloud 
   assert.equal(current, null);
 });
 
-function cachedRokidClient() {
+function cachedRokidClient(fetcher = () => { assert.fail('an unverified bearer must not be sent'); }) {
   const entries = new Map();
   const storage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value),
     removeItem: key => entries.delete(key) };
   const origin = 'https://game.example.test';
-  const client = createGameClient({ origin, storage, fetcher() { assert.fail('an unverified bearer must not be sent'); } });
+  const client = createGameClient({ origin, storage, fetcher });
   client.acceptSession({ origin, accessToken: 'old-token', rokidBound: true, rokidAccountId: 'old-rokid',
     expiresAt: '2035-01-01T00:00:00Z', user: { id: 'old-wechat', phoneVerified: true } });
   client.savePending({ owner: 'old-wechat:old-token', runId: 'old-run' });
@@ -145,7 +145,8 @@ test('switching to a Rokid account that has no code clears the former local iden
 });
 
 test('an unavailable profile leaves the cached account private and permits an offline run', async () => {
-  const client = cachedRokidClient();
+  const client = cachedRokidClient(async () => ({ ok: true, status: 200,
+    json: async () => ({ rokidBound: true, user: { id: 'old-wechat', phoneVerified: true } }) }));
   const page = await loadGame({ client, scores: { reset() {}, begin() { assert.fail('cannot start a ranked run'); } },
     credentials: async () => { throw new Error('profile unavailable'); } });
   page.context = {};
@@ -159,8 +160,72 @@ test('an unavailable profile leaves the cached account private and permits an of
   await page.startSprint(0);
   assert.equal(page.sprintUserId, null);
   assert.equal(page.mode, 'sprint');
-  client.confirmLinkedSession('old-rokid');
+  await client.confirmLinkedSession('old-rokid');
   assert.equal(client.pending().runId, 'old-run');
+});
+
+test('a remote WeChat unlink clears the cached binding and restores the scan entry at startup', async () => {
+  const requests = [];
+  const client = cachedRokidClient(async (url, options) => {
+    const path = new URL(url).pathname;
+    requests.push(path);
+    if (path.endsWith('/me')) {
+      assert.equal(options.headers.Authorization, 'Bearer old-token');
+      return { ok: false, status: 401, json: async () => ({ error: { code: 'LOGIN_REQUIRED' } }) };
+    }
+    assert.ok(path.endsWith('/auth/rokid'));
+    return { ok: false, status: 404, json: async () => ({ error: { code: 'ROKID_NOT_BOUND' } }) };
+  });
+  const page = await loadGame({ client, scores: { reset() {} },
+    credentials: async () => ({ accountId: 'old-rokid', accountCode: 'fresh-proof' }) });
+  page.context = {};
+  await page.restoreRokidSession();
+  assert.deepEqual(requests, ['/api/v1/me', '/api/v1/auth/rokid']);
+  assert.equal(client.storedSession(), null);
+  assert.equal(client.pending(), null);
+  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.showBinding, true);
+  assert.equal(page.data.accountAvailable, true);
+});
+
+test('a valid cached binding is checked online without rotating the token or losing a queued result', async () => {
+  const requests = [];
+  const client = cachedRokidClient(async url => {
+    requests.push(new URL(url).pathname);
+    return { ok: true, status: 200, json: async () => ({ rokidBound: true,
+      user: { id: 'old-wechat', phoneVerified: true } }) };
+  });
+  const page = await loadGame({ client, scores: { reset() {} },
+    credentials: async () => ({ accountId: 'old-rokid', accountCode: 'fresh-proof' }) });
+  page.context = {};
+  await page.restoreRokidSession();
+  assert.deepEqual(requests, ['/api/v1/me', '/api/v1/leaderboard']);
+  assert.equal(client.session().accessToken, 'old-token');
+  assert.equal(client.pending().runId, 'old-run');
+  assert.equal(page.data.action, '单击开局');
+  assert.equal(page.data.showBinding, false);
+});
+
+test('returning to the home rechecks a previously confirmed binding after a remote unlink', async () => {
+  let bound = true;
+  const client = cachedRokidClient(async url => {
+    if (new URL(url).pathname.endsWith('/me') && bound) return { ok: true, status: 200,
+      json: async () => ({ rokidBound: true, user: { id: 'old-wechat', phoneVerified: true } }) };
+    return { ok: false, status: url.endsWith('/me') ? 401 : 404,
+      json: async () => ({ error: { code: url.endsWith('/me') ? 'LOGIN_REQUIRED' : 'ROKID_NOT_BOUND' } }) };
+  });
+  const page = await loadGame({ client, scores: { reset() {} },
+    credentials: async () => ({ accountId: 'old-rokid', accountCode: 'fresh-proof' }) });
+  page.context = {};
+  await page.restoreRokidSession();
+  assert.equal(client.session().rokidBound, true);
+  page.onHide();
+  bound = false;
+  page.onShow();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(client.session(), null);
+  assert.equal(page.data.showBinding, true);
+  assert.equal(page.data.accountAvailable, true);
 });
 
 test('returning from binding hides the scan action and signing out shows it again', async () => {
@@ -212,6 +277,33 @@ test('rapid repeated start presses allocate only one run while the network is pe
   resolveStart(true);
   await first;
   assert.equal(page.order.length, 12);
+});
+
+test('the offline game back key explicitly exits the agent once rather than navigating behind the root page', async () => {
+  let exits = 0;
+  let prevented = 0;
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+    wx: { exitMiniProgram() { exits++; } } });
+  await page.startSprint(0);
+  const back = { code: 'Backspace', preventDefault() { prevented++; } };
+  page.onKeyUp(back);
+  page.onKeyUp(back);
+  assert.equal(exits, 1);
+  assert.equal(prevented, 2);
+  assert.doesNotThrow(() => page.onUnload());
+});
+
+test('a refused exit can be retried and does not leave the local game stuck', async () => {
+  let exits = 0;
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+    wx: { exitMiniProgram({ fail }) { exits++; if (exits === 1) fail(); } } });
+  await page.startSprint(0);
+  page.exitGame();
+  assert.equal(page.exitRequested, false);
+  assert.match(page.data.prompt, /再次返回/);
+  page.exitGame();
+  assert.equal(exits, 2);
+  assert.equal(page.exitRequested, true);
 });
 
 test('returning after a different identity clears active score context and returns to a fresh menu', async () => {

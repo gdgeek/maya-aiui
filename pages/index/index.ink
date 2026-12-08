@@ -17,7 +17,7 @@ import { startupWeeklyFeedback, resultWeeklyFeedback } from './weekly-feedback.j
 
 const canvasWidth = 344;
 const canvasHeight = 91;
-const headingHeight = 56;
+const headingHeight = 61;
 const verticalMargins = 14;
 const sideMargins = 62;
 const cueTime = 340;
@@ -419,10 +419,27 @@ export default {
   },
 
   onKeyUp(event) {
+    if (event.code === 'Backspace' && this.visible) {
+      event.preventDefault();
+      this.exitGame();
+      return;
+    }
     if (event.code === 'ArrowUp' && this.data.accountAvailable) { event.preventDefault(); return; }
     if (event.code !== 'Enter' && event.code !== 'GlobalHook') return;
     event.preventDefault();
     if (event.code === this.inputCode) this.keyHeld = false;
+  },
+
+  exitGame() {
+    if (!this.visible || this.exitRequested) return;
+    this.exitRequested = true;
+    const failed = () => {
+      this.exitRequested = false;
+      if (this.visible) this.setData({ prompt: '退出未完成，请再次返回' });
+    };
+    try {
+      wx.exitMiniProgram({ fail: failed });
+    } catch { failed(); }
   },
 
   playPress(time, chooseHighlight = true) {
@@ -489,7 +506,16 @@ export default {
         this.setData({ right: this.weeklyIntroLabel });
       }
     } finally {
-      if (this.weeklyRequest === controller) this.weeklyRequest = null;
+      if (this.weeklyRequest === controller) {
+        this.weeklyRequest = null;
+        if (!controller.signal.aborted && this.visible && this.phase === 'ready' && !this.entering
+          && sessionStamp(gameClient.session()) !== owner) {
+          this.weeklyIntroLabel = '';
+          this.ownerStamp = sessionStamp(gameClient.session());
+          this.sprintRecord = loadSprintRecord();
+          this.showHome(now());
+        }
+      }
     }
   },
 
@@ -508,8 +534,10 @@ export default {
   },
 
   async restoreRokidSession() {
-    if (this.launchMode === 'campaign' || this.rokidRecovery || !gameClient.configured() || gameClient.session()) return;
+    if (this.launchMode === 'campaign' || this.rokidRecovery || !gameClient.configured()
+      || (gameClient.session() && (!gameClient.session().rokidBound || this.phase !== 'ready'))) return;
     const owner = sessionStamp(gameClient.storedSession());
+    gameClient.lockLinkedSession();
     const controller = new AbortController();
     this.rokidRecovery = controller;
     const { signal } = controller;
@@ -518,14 +546,21 @@ export default {
       const saved = gameClient.storedSession();
       if (signal.aborted || (saved && sessionStamp(saved) !== owner)) return;
       if (saved?.rokidAccountId === credentials.accountId) {
-        if (credentials.accountCode) gameClient.confirmLinkedSession(credentials.accountId);
-        return;
+        if (!credentials.accountCode) return;
+        const confirmed = await gameClient.confirmLinkedSession(credentials.accountId, signal);
+        if (signal.aborted || confirmed) return;
+        const current = gameClient.storedSession();
+        if (current && sessionStamp(current) !== owner) return;
+      } else if (saved) {
+        gameClient.clearSession();
       }
-      if (saved) gameClient.clearSession();
       if (!credentials.accountCode) return;
       const restored = await gameClient.restoreRokid(credentials, signal);
-      if (!signal.aborted && restored && !gameClient.session()) {
-        gameClient.acceptSession(restored);
+      if (!signal.aborted && !gameClient.session()) {
+        const current = gameClient.storedSession();
+        if (current && sessionStamp(current) !== owner) return;
+        if (restored) gameClient.acceptSession(restored);
+        else gameClient.clearSession();
       }
     } catch { /* The same home can still start a local game. */ }
     finally {
@@ -1001,7 +1036,7 @@ export default {
   },
 
   stopFrame() {
-    if (this.frame === null) return;
+    if (this.frame == null) return;
     cancelAnimationFrame(this.frame);
     this.frame = null;
   },
@@ -1054,8 +1089,8 @@ export default {
     <text class="prompt">{{ prompt }}</text>
     <view class="playfield" style="{{ boardSize }}">
       <canvas id="repair-board" width="344" height="91" class="board" style="{{ boardSize }}"></canvas>
-      <text class="action-label {{showBinding ? 'offline-label' : ''}} {{homeIndex == 1 && showBinding ? 'action-dim' : ''}} {{action ? '' : 'layer-hidden'}}" bindtap="pressAction">{{ action }}</text>
-      <text class="action-label binding-label {{homeIndex == 0 ? 'action-dim' : ''}} {{showBinding ? '' : 'layer-hidden'}}" bindtap="openAccount">扫码绑定微信</text>
+      <text ink:if="{{action}}" class="action-label {{showBinding ? 'offline-label' : ''}} {{homeIndex == 1 && showBinding ? 'action-dim' : ''}}" bindtap="pressAction">{{ action }}</text>
+      <text ink:if="{{showBinding}}" class="action-label binding-label {{homeIndex == 0 ? 'action-dim' : ''}}" bindtap="openAccount">扫码绑定微信</text>
       <image class="avatar {{pose}}" src="/assets/maya-monochrome.svg" mode="aspectFit"></image>
     </view>
   </view>
@@ -1073,8 +1108,10 @@ export default {
 .hud {
   display: flex;
   flex-direction: row;
+  align-items: center;
   justify-content: space-between;
-  height: 15px;
+  height: 17px;
+  line-height: 17px;
   font-size: 13px;
   color: #cccccc;
 }
@@ -1088,7 +1125,7 @@ export default {
 
 .title {
   font-size: 22px;
-  line-height: 22px;
+  line-height: 24px;
   font-weight: bold;
 }
 
@@ -1121,10 +1158,6 @@ export default {
 
 .action-dim {
   color: #cccccc;
-}
-
-.layer-hidden {
-  display: none;
 }
 
 .avatar {
@@ -1231,7 +1264,7 @@ export default {
 
 .prompt {
   font-size: 16px;
-  line-height: 19px;
+  line-height: 20px;
   text-align: center;
 }
 </style>

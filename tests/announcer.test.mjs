@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { createAnnouncer } from '../pages/index/announcer.js';
 
 function deferred() {
@@ -228,6 +229,23 @@ test('missing speech support or blank text returns false without affecting the g
   announcer.destroy();
 });
 
+test('missing or failed speech initialization never clears an uninitialized native timer', async t => {
+  const nativeClearTimeout = globalThis.clearTimeout;
+  const cleared = [];
+  t.mock.method(globalThis, 'clearTimeout', id => {
+    assert.ok(id != null, 'AIUI native clearTimeout requires an initialized timer ID');
+    cleared.push(id);
+    nativeClearTimeout(id);
+  });
+  for (const getRuntime of [() => null, () => { throw new Error('speech unavailable'); }]) {
+    const announcer = createAnnouncer({ getRuntime, warn() {} });
+    assert.equal(await announcer.say('文字仍正常显示'), false);
+    announcer.cancel();
+    announcer.destroy();
+  }
+  assert.deepEqual(cleared, []);
+});
+
 test('a stalled generation times out, aborts its request, and settles without hanging input', async () => {
   const { announcer, runtime } = fixture({ timeoutMs: 10 });
   let signal;
@@ -235,4 +253,31 @@ test('a stalled generation times out, aborts its request, and settles without ha
   assert.equal(await announcer.say('网络没有返回'), false);
   assert.equal(signal.aborted, true);
   announcer.destroy();
+});
+
+async function strictNativeAnnouncer() {
+  const active = new Map(), cleared = [];
+  let next = 0;
+  const source = (await readFile(new URL('../pages/index/announcer.js', import.meta.url), 'utf8'))
+    .replace('export function createAnnouncer', 'function createAnnouncer');
+  const create = new Function('setTimeout', 'clearTimeout', source + '\nreturn createAnnouncer;')(
+    (callback, delay) => { const id = next++; active.set(id, { callback, delay }); return id; },
+    id => {
+      if (!Number.isInteger(id)) throw new TypeError("Error converting from js '" + String(id) + "' into type 'i32'");
+      cleared.push(id); active.delete(id);
+    },
+  );
+  return { create, active, cleared };
+}
+
+test('canceling speech releases native timer zero and aborts a synthesis task that arrives later', async () => {
+  const { create, active, cleared } = await strictNativeAnnouncer();
+  const pending = deferred(); let aborted = 0;
+  const announcer = create({ getRuntime: () => ({ createUtterance: text => ({ text }), synthesize: () => pending.promise,
+    createPlayer() { assert.fail('a canceled generation must not start a player'); } }) });
+  const speaking = announcer.say('立即取消'); assert.equal(active.size, 1);
+  announcer.cancel(); assert.equal(await speaking, false);
+  assert.deepEqual(cleared, [0]); assert.equal(active.size, 0);
+  pending.resolve({ state: 'running', abort() { aborted++; } }); await Promise.resolve();
+  assert.equal(aborted, 1); announcer.destroy(); assert.deepEqual(cleared, [0]);
 });

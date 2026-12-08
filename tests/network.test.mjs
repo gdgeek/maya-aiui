@@ -67,6 +67,22 @@ test('only the authorized Rokid account ID and one-time code leave the profile h
     { accountId: 'id', accountCode: undefined });
 });
 
+test('network and Rokid account cleanup accepts native numeric timer IDs including zero', async t => {
+  let nextTimer = 0;
+  const cleared = [];
+  t.mock.method(globalThis, 'setTimeout', () => nextTimer++);
+  t.mock.method(globalThis, 'clearTimeout', id => {
+    assert.ok(Number.isInteger(id), 'AIUI native clearTimeout requires an integer timer ID');
+    cleared.push(id);
+  });
+  const client = createGameClient({ origin, storage: storage(), fetcher: async () => ok({ items: [] }) });
+  await client.leaderboard();
+  await getRokidCredentials({ loadOpen: async () => ({ createOpenAPI: async () => ({
+    account: { getProfile: async () => ({ accountId: 'rokid-1', code: 'one-use' }) },
+  }) }) });
+  assert.deepEqual(cleared, [0, 1]);
+});
+
 test('binding and recovery send fresh Rokid proofs but never store a code or Rokid phone', async () => {
   const proof = { accountId: 'original-opaque-id', accountCode: 'do-not-persist' };
   const requests = [];
@@ -98,6 +114,122 @@ test('Rokid restore distinguishes an unbound account from a rejected proof', asy
   assert.equal(await client.restoreRokid(proof), null);
   code = 'ROKID_VERIFICATION_FAILED';
   await assert.rejects(() => client.restoreRokid(proof), { code });
+});
+
+test('a saved Rokid session unlocks only after the server confirms the same bound account, keeping its token and queued score', async () => {
+  const local = storage();
+  const identity = { ...saved(), rokidBound: true, rokidAccountId: 'rokid-1' };
+  const first = createGameClient({ origin, storage: local });
+  first.acceptSession(identity);
+  const pending = { owner: sessionStamp(identity), runId: 'saved-run' };
+  first.savePending(pending);
+  let respond;
+  const client = createGameClient({ origin, storage: local, fetcher: (url, options) => {
+    assert.equal(url, origin + '/api/v1/me');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Authorization, 'Bearer token-1');
+    assert.equal(options.body, undefined);
+    return new Promise(resolve => { respond = resolve; });
+  } });
+  const checking = client.confirmLinkedSession('rokid-1');
+  assert.equal(client.session(), null);
+  assert.equal(client.pending(), null);
+  assert.deepEqual(JSON.parse(local.getItem('leqi-pending-result-v1')), pending);
+  respond(ok({ user: identity.user, rokidBound: true }));
+  assert.deepEqual(await checking, identity);
+  assert.deepEqual(client.session(), identity);
+  assert.deepEqual(client.pending(), pending);
+});
+
+test('revoked and explicitly unbound Rokid sessions clear the saved identity and queued upload', async () => {
+  for (const response of [
+    { ok: false, status: 401, json: async () => ({ error: { code: 'LOGIN_REQUIRED' } }) },
+    ok({ user: saved().user, rokidBound: false }),
+  ]) {
+    const local = storage();
+    const client = createGameClient({ origin, storage: local, fetcher: async () => response });
+    client.acceptSession({ ...saved(), rokidBound: true, rokidAccountId: 'rokid-1' });
+    client.savePending({ owner: sessionStamp(client.session()), runId: 'revoked-run' });
+    assert.equal(await client.confirmLinkedSession('rokid-1'), null);
+    assert.equal(client.session(), null);
+    assert.equal(client.storedSession(), null);
+    assert.equal(local.getItem('leqi-pending-result-v1'), null);
+  }
+});
+
+test('offline or malformed binding checks preserve the saved session and score while leaving it locked', async () => {
+  for (const fetcher of [
+    async () => { throw new TypeError('offline'); },
+    ...[{}, { rokidBound: true }, { rokidBound: true, user: { id: 'another', phoneVerified: true } },
+      { rokidBound: true, user: { id: '1', phoneVerified: false } }].map(data => async () => ok(data)),
+  ]) {
+    const local = storage();
+    const client = createGameClient({ origin, storage: local, fetcher });
+    const identity = { ...saved(), rokidBound: true, rokidAccountId: 'rokid-1' };
+    client.acceptSession(identity);
+    client.savePending({ owner: sessionStamp(identity), runId: 'offline-run' });
+    await assert.rejects(() => client.confirmLinkedSession('rokid-1'), /无法连接|绑定状态无效/);
+    assert.equal(client.session(), null);
+    assert.deepEqual(client.storedSession(), identity);
+    assert.equal(JSON.parse(local.getItem('leqi-pending-result-v1')).runId, 'offline-run');
+  }
+});
+
+test('cancelled binding checks ignore late success and unauthorized replies without changing the saved account', async () => {
+  for (const response of [
+    ok({ user: saved().user, rokidBound: true }),
+    { ok: false, status: 401, json: async () => ({ error: { code: 'LOGIN_REQUIRED' } }) },
+  ]) {
+    const local = storage();
+    let respond;
+    const client = createGameClient({ origin, storage: local, fetcher: () => new Promise(resolve => { respond = resolve; }) });
+    const identity = { ...saved(), rokidBound: true, rokidAccountId: 'rokid-1' };
+    client.acceptSession(identity);
+    client.savePending({ owner: sessionStamp(identity), runId: 'cancelled-run' });
+    const controller = new AbortController();
+    const checking = client.confirmLinkedSession('rokid-1', controller.signal);
+    controller.abort();
+    respond(response);
+    await assert.rejects(checking, /取消/);
+    assert.equal(client.session(), null);
+    assert.deepEqual(client.storedSession(), identity);
+    assert.equal(JSON.parse(local.getItem('leqi-pending-result-v1')).runId, 'cancelled-run');
+  }
+});
+
+test('late binding replies cannot clear or unlock a newly selected account or discard its score', async () => {
+  for (const response of [
+    ok({ user: saved().user, rokidBound: true }),
+    ok({ user: saved().user, rokidBound: false }),
+    { ok: false, status: 401, json: async () => ({ error: { code: 'LOGIN_REQUIRED' } }) },
+  ]) {
+    const local = storage();
+    let respond;
+    const client = createGameClient({ origin, storage: local, fetcher: () => new Promise(resolve => { respond = resolve; }) });
+    client.acceptSession({ ...saved(), rokidBound: true, rokidAccountId: 'rokid-1' });
+    const checking = client.confirmLinkedSession('rokid-1');
+    const next = { ...saved('2', 'token-2'), rokidBound: true, rokidAccountId: 'rokid-2' };
+    client.acceptSession(next);
+    client.savePending({ owner: sessionStamp(next), runId: 'new-run' });
+    client.lockLinkedSession();
+    respond(response);
+    assert.equal(await checking, null);
+    assert.equal(client.session(), null);
+    assert.deepEqual(client.storedSession(), next);
+    assert.equal(JSON.parse(local.getItem('leqi-pending-result-v1')).runId, 'new-run');
+  }
+});
+
+test('locking a linked session invalidates an in-flight check even when its account and token remain the same', async () => {
+  let respond;
+  const client = createGameClient({ origin, storage: storage(), fetcher: () => new Promise(resolve => { respond = resolve; }) });
+  client.acceptSession({ ...saved(), rokidBound: true, rokidAccountId: 'rokid-1' });
+  const checking = client.confirmLinkedSession('rokid-1');
+  client.lockLinkedSession();
+  respond(ok({ user: saved().user, rokidBound: true }));
+  assert.equal(await checking, null);
+  assert.equal(client.session(), null);
+  assert.equal(client.storedSession().accessToken, 'token-1');
 });
 
 test('failed unlink keeps the old identity and pending upload, successful unlink and legacy logout use the right endpoints', async () => {

@@ -304,3 +304,104 @@ test('both boards keep a nonparticipating player neutral while preserving valid 
     });
   }
 });
+
+function strictNativeTimers() {
+  const active = new Map(), cleared = [];
+  let next = 0;
+  return {
+    active, cleared,
+    setTimeout(callback, delay) { const id = next++; active.set(id, { callback, delay }); return id; },
+    clearTimeout(id) {
+      if (!Number.isInteger(id)) throw new TypeError("Error converting from js '" + String(id) + "' into type 'i32'");
+      cleared.push(id); active.delete(id);
+    },
+  };
+}
+
+test('native timer cleanup preserves the real missing-account-authorization error before a scan hint exists', async () => {
+  const timers = strictNativeTimers();
+  const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
+    () => assert.fail('an unauthorized account must not open the camera'), {
+      ...timers, credentials: async () => { throw new Error('请在 Rokid AI App 的三方服务授权中授权账号'); },
+    });
+  await assert.doesNotReject(() => page.onShow());
+  assert.match(page.data.status, /三方服务授权/); assert.equal(page.data.busy, false);
+  assert.doesNotThrow(() => page.onHide()); assert.doesNotThrow(() => page.onUnload());
+  assert.deepEqual(timers.cleared, []);
+});
+
+test('native timer cleanup accepts timer zero and releases scan hints and binding feedback exactly once', async () => {
+  const timers = strictNativeTimers();
+  let identity = null;
+  const page = await loadAccount({ origin, configured: () => true, session: () => identity,
+    claim: async () => ({ user: { nickname: '原生计时器测试', phoneVerified: true } }), acceptSession: value => { identity = value; } },
+    { entry: 'bind' }, async () => bindingCode, timers);
+  await page.onShow();
+  assert.equal(page.data.bound, true); assert.equal(page.data.busy, false);
+  assert.deepEqual(timers.cleared, [0]);
+  assert.equal(timers.active.size, 1);
+  assert.doesNotThrow(() => page.onHide()); assert.doesNotThrow(() => page.onUnload());
+  assert.deepEqual(timers.cleared, [0, 1]); assert.equal(timers.active.size, 0);
+});
+
+test('hiding before account credentials resolve never clears an absent native timer or starts a camera later', async () => {
+  const timers = strictNativeTimers(); let resolve;
+  const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
+    () => assert.fail('hidden scan must not start a camera'), { ...timers, credentials: () => new Promise(value => { resolve = value; }) });
+  const pending = page.onShow();
+  assert.doesNotThrow(() => page.onHide()); resolve(rokidProof);
+  await assert.doesNotReject(() => pending);
+  assert.deepEqual(timers.cleared, []); assert.equal(timers.active.size, 0);
+});
+
+test('a fresh glasses press exits after missing account authorization with native timers', async () => {
+  const timers = strictNativeTimers(); let time = 0, navigations = 0;
+  const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
+    () => assert.fail('an unauthorized account must not open the camera'), {
+      ...timers, clock: () => time, navigateBack() { navigations++; },
+      credentials: async () => { throw new Error('请在 Rokid AI App 的三方服务授权中授权账号'); },
+    });
+  await page.onShow();
+  time = 800;
+  const press = { code: 'GlobalHook', preventDefault() {} };
+  assert.doesNotThrow(() => page.onKeyDown(press));
+  assert.doesNotThrow(() => page.onKeyUp(press));
+  assert.equal(navigations, 1); assert.equal(page.data.busy, false);
+  assert.equal(page.operation.signal.aborted, true);
+});
+
+test('Backspace cancels a busy scanner before credentials arrive and ignores the late result', async () => {
+  const timers = strictNativeTimers(); let time = 0, navigations = 0, resolve;
+  const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
+    () => assert.fail('an exited scanner must not start a camera'), {
+      ...timers, clock: () => time, navigateBack() { navigations++; },
+      credentials: () => new Promise(value => { resolve = value; }),
+    });
+  const pending = page.onShow();
+  assert.equal(page.data.busy, true);
+  time = 800;
+  const press = { code: 'Backspace', preventDefault() {} };
+  page.onKeyDown(press); page.onKeyUp(press);
+  assert.equal(navigations, 1); assert.equal(page.data.busy, false);
+  assert.equal(page.operation.signal.aborted, true);
+  resolve(rokidProof); await pending;
+  assert.equal(navigations, 1); assert.equal(page.data.bound, false);
+});
+
+test('busy account operations keep the return action usable and reject their late UI update', async () => {
+  let resolve, navigations = 0;
+  const page = await loadAccount({ configured: () => true,
+    session: () => ({ user: { nickname: '原玩家' } }),
+    pending: () => ({ runId: 'old-run' }), flushPending: () => new Promise(value => { resolve = value; }),
+  }, {}, undefined, { navigateBack() { navigations++; } });
+  page.onShow(); const pending = page.retryResult();
+  assert.equal(page.data.busy, true);
+  const down = { code: 'ArrowDown', preventDefault() {} };
+  for (let index = 0; index < 3; index++) page.onKeyDown(down);
+  assert.equal(page.data.actions[page.data.selected].id, 'back');
+  page.onKeyDown({ code: 'GlobalHook', preventDefault() {} });
+  assert.equal(navigations, 1); assert.equal(page.data.busy, false);
+  const status = page.data.status;
+  resolve({ bestScore: 5, rank: 1 }); await pending;
+  assert.equal(page.data.status, status);
+});

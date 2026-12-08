@@ -82,22 +82,26 @@ export default {
     if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
       event.preventDefault();
       if (!event.repeat && Date.now() >= this.scanExitReadyAt) {
+        if (event.code === 'Backspace') { this.exitScan(); return; }
         this.scanExitKey = event.code;
       }
       return;
     }
+    if (event.code === 'Backspace') {
+      event.preventDefault();
+      if (!event.repeat) this.activate('back');
+      return;
+    }
     if (['ArrowDown', 'ArrowUp'].includes(event.code)) {
       event.preventDefault();
-      if (!this.data.busy || this.data.view === 'board') {
-        const total = this.data.view === 'board' ? 3 : this.data.actions.length;
-        if (total) {
-          const selected = (this.data.selected + (event.code === 'ArrowDown' ? 1 : total - 1)) % total;
-          this.setData({ selected });
-        }
+      const total = this.data.view === 'board' ? 3 : this.data.actions.length;
+      if (total) {
+        const selected = (this.data.selected + (event.code === 'ArrowDown' ? 1 : total - 1)) % total;
+        this.setData({ selected });
       }
     } else if (['Enter', 'GlobalHook'].includes(event.code)) {
       event.preventDefault();
-      if (event.repeat || this.keyHeld || (this.data.busy && this.data.view !== 'board')) return;
+      if (event.repeat || this.keyHeld) return;
       this.keyHeld = true;
       if (this.data.view === 'board') {
         if (this.data.selected === 0) this.togglePeriod();
@@ -121,12 +125,19 @@ export default {
   tapThird() { this.activate(this.data.actions[2]?.id); },
   tapFourth() { this.activate(this.data.actions[3]?.id); },
   activate(action) {
+    if (action === 'back') {
+      this.revision++;
+      this.operation?.abort();
+      this.clearBindingFeedback();
+      this.setData({ busy: false });
+      wx.navigateBack();
+      return;
+    }
     if (this.data.busy) return;
     if (action === 'scan') this.openScanner();
     else if (action === 'board') this.showLeaderboard();
     else if (action === 'retry') this.retryResult();
     else if (action === 'logout') this.logout();
-    else if (action === 'back') wx.navigateBack();
   },
   showAccount() {
     this.revision++;
@@ -151,6 +162,7 @@ export default {
     this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
+    this.setData({ busy: false });
     if (this.bindEntry) wx.navigateBack();
     else this.showAccount();
   },
@@ -168,7 +180,7 @@ export default {
     this.bindingReturnTimer = setTimeout(() => this.exitScan(), bindingSuccessHoldMs);
   },
   clearBindingFeedback() {
-    clearTimeout(this.bindingReturnTimer);
+    if (this.bindingReturnTimer != null) clearTimeout(this.bindingReturnTimer);
     this.bindingReturnTimer = null;
     try {
       this.bindingSound?.destroy();
@@ -192,7 +204,7 @@ export default {
     this.operation = new AbortController();
     const { signal } = this.operation;
     this.setData({ busy: true, status: '正在读取 Rokid 账号…' });
-    let hintTimer;
+    let hintTimer = null;
     try {
       let credentials = await getRokidCredentials({ signal });
       if (!this.visible || revision !== this.revision) return;
@@ -210,7 +222,8 @@ export default {
           catch { return false; }
         },
       });
-      clearTimeout(hintTimer);
+      if (hintTimer != null) clearTimeout(hintTimer);
+      hintTimer = null;
       if (!this.visible || revision !== this.revision) return;
       this.setData({ status: '正在绑定微信…' });
       if (Date.now() - readAt >= profileRefreshMs) {
@@ -232,7 +245,7 @@ export default {
         this.setData({ status });
       }
     } finally {
-      clearTimeout(hintTimer);
+      if (hintTimer != null) clearTimeout(hintTimer);
       if (revision === this.revision) {
         this.setData({ busy: false });
       }
@@ -303,29 +316,29 @@ export default {
 
 <page>
   <view class="account">
-    <view class="account-section {{view === 'account' ? '' : 'layer-hidden'}}">
+    <view ink:if="{{view === 'account'}}" class="account-section">
       <text class="heading">{{nickname}} {{phone}}</text>
       <text class="status">{{status}}</text>
       <view class="actions">
-        <button class="action {{firstAction ? '' : 'layer-hidden'}} {{selected === 0 ? 'selected' : ''}}"
-          disabled="{{busy}}" bindtap="tapFirst">{{firstAction}}</button>
-        <button class="action {{secondAction ? '' : 'layer-hidden'}} {{selected === 1 ? 'selected' : ''}}"
-          disabled="{{busy}}" bindtap="tapSecond">{{secondAction}}</button>
-        <button class="action {{thirdAction ? '' : 'layer-hidden'}} {{selected === 2 ? 'selected' : ''}}"
-          disabled="{{busy}}" bindtap="tapThird">{{thirdAction}}</button>
-        <button class="action {{fourthAction ? '' : 'layer-hidden'}} {{selected === 3 ? 'selected' : ''}}"
-          disabled="{{busy}}" bindtap="tapFourth">{{fourthAction}}</button>
+        <button ink:if="{{firstAction}}" class="action {{selected === 0 ? 'selected' : ''}}"
+          bindtap="tapFirst">{{firstAction}}</button>
+        <button ink:if="{{secondAction}}" class="action {{selected === 1 ? 'selected' : ''}}"
+          bindtap="tapSecond">{{secondAction}}</button>
+        <button ink:if="{{thirdAction}}" class="action {{selected === 2 ? 'selected' : ''}}"
+          bindtap="tapThird">{{thirdAction}}</button>
+        <button ink:if="{{fourthAction}}" class="action {{selected === 3 ? 'selected' : ''}}"
+          bindtap="tapFourth">{{fourthAction}}</button>
       </view>
     </view>
-    <view class="account-section {{view === 'board' ? '' : 'layer-hidden'}}">
+    <view ink:if="{{view === 'board'}}" class="account-section">
       <text class="heading">码鸭制造 · {{period === 'week' ? '本周榜' : '总榜'}}</text>
-      <view class="rank-row {{firstRank.score ? '' : 'layer-hidden'}}">
+      <view ink:if="{{firstRank.score}}" class="rank-row">
         <text class="rank">{{firstRank.rank}}</text><text class="name">{{firstRank.name}}</text><text>{{firstRank.score}}</text>
       </view>
-      <view class="rank-row {{secondRank.score ? '' : 'layer-hidden'}}">
+      <view ink:if="{{secondRank.score}}" class="rank-row">
         <text class="rank">{{secondRank.rank}}</text><text class="name">{{secondRank.name}}</text><text>{{secondRank.score}}</text>
       </view>
-      <view class="rank-row {{thirdRank.score ? '' : 'layer-hidden'}}">
+      <view ink:if="{{thirdRank.score}}" class="rank-row">
         <text class="rank">{{thirdRank.rank}}</text><text class="name">{{thirdRank.name}}</text><text>{{thirdRank.score}}</text>
       </view>
       <text class="mine">{{status || mine}}</text>
@@ -335,12 +348,12 @@ export default {
         <button class="action {{selected === 2 ? 'selected' : ''}}" bindtap="showAccount">返回账号</button>
       </view>
     </view>
-    <view class="finder {{view === 'scan' ? '' : 'layer-hidden'}}">
+    <view ink:if="{{view === 'scan'}}" class="finder">
       <text class="finder-status">{{status}}</text>
       <view class="finder-frame {{bound ? 'finder-bound' : ''}}"></view>
       <text class="finder-exit" bindtap="exitScan">单击退出</text>
     </view>
-    <text class="hint {{view === 'scan' ? 'layer-hidden' : ''}}">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
+    <text ink:if="{{view !== 'scan'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
   </view>
 </page>
 
@@ -366,5 +379,4 @@ export default {
   .finder { padding-top: 32px; gap: 12px; }
   .finder-frame { width: 168px; height: 168px; }
 }
-.layer-hidden { display: none; }
 </style>

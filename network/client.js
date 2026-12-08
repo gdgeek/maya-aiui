@@ -40,6 +40,7 @@ function accountProof(value) {
 export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.localStorage,
   fetcher = globalThis.fetch, clock = () => Date.now() } = {}) {
   let confirmedRokidToken = null;
+  let linkedConfirmationRevision = 0;
   function read(key) {
     try { return JSON.parse(storage.getItem(key)); } catch { return null; }
   }
@@ -65,6 +66,7 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     return saved;
   }
   function clearSession() {
+    linkedConfirmationRevision++;
     confirmedRokidToken = null;
     remove(SESSION_KEY);
     remove(PENDING_KEY);
@@ -96,6 +98,9 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
       });
       let data;
       try { data = await response.json(); } catch { throw new Error('服务返回异常，请稍后重试'); }
+      // Some runtimes can finish an already-cancelled fetch. Ignore that reply
+      // before a late 401 can discard the saved account and its queued score.
+      if (controller.signal.aborted) throw new Error('操作已取消');
       if (!response.ok) {
         if (response.status === 401 && token && storedSession()?.accessToken === token) clearSession();
         const error = new Error(data?.error?.message || '请求失败，请稍后重试');
@@ -109,16 +114,38 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
       if (error instanceof TypeError && !error.status) throw new Error('暂时无法连接游戏服务，请检查网络');
       throw error;
     } finally {
-      clearTimeout(timer);
+      if (timer != null) clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
     }
   }
   return {
     origin, session, storedSession, clearSession, request,
-    lockLinkedSession() { confirmedRokidToken = null; },
-    confirmLinkedSession(accountId) {
+    lockLinkedSession() { linkedConfirmationRevision++; confirmedRokidToken = null; },
+    async confirmLinkedSession(accountId, signal) {
+      const revision = ++linkedConfirmationRevision;
+      confirmedRokidToken = null;
       const current = storedSession();
-      if (current?.rokidBound && current.rokidAccountId === accountId) confirmedRokidToken = current.accessToken;
+      if (!current?.rokidBound || current.rokidAccountId !== accountId) return null;
+      const owner = sessionStamp(current);
+      if (signal?.aborted) throw new Error('操作已取消');
+      let data;
+      try {
+        data = await request('/me', { token: current.accessToken, signal });
+      } catch (error) {
+        if (error.status === 401) return null;
+        throw error;
+      }
+      if (signal?.aborted) throw new Error('操作已取消');
+      if (revision !== linkedConfirmationRevision || sessionStamp(storedSession()) !== owner) return null;
+      if (data?.rokidBound === false) {
+        clearSession();
+        return null;
+      }
+      if (data?.rokidBound !== true || data.user?.id !== current.user.id || data.user?.phoneVerified !== true) {
+        throw new Error('绑定状态无效，请稍后重试');
+      }
+      confirmedRokidToken = current.accessToken;
+      return session();
     },
     configured() { try { serviceOrigin(origin); return true; } catch { return false; } },
     async claim(raw, credentials, signal) {
@@ -139,6 +166,7 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     },
     acceptSession(value) {
       write(SESSION_KEY, value);
+      linkedConfirmationRevision++;
       confirmedRokidToken = value.rokidBound ? value.accessToken : null;
       remove(PENDING_KEY);
     },

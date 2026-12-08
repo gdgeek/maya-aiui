@@ -78,7 +78,7 @@ export function createAnnouncer({
   function finish(entry, success) {
     if (entry.done) return;
     entry.done = true;
-    clearTimeout(entry.timer);
+    if (entry.timer != null) clearTimeout(entry.timer);
     for (const cleanup of entry.cleanup) safely(cleanup);
     if (!success) {
       safely(() => entry.controller?.abort());

@@ -26,7 +26,7 @@ export async function getRokidCredentials({ signal, requireCode = true, loadOpen
     }
     return { accountId, accountCode };
   } finally {
-    clearTimeout(timer);
+    if (timer != null) clearTimeout(timer);
     signal?.removeEventListener('abort', cancel);
   }
 }
