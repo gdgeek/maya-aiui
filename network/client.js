@@ -29,17 +29,16 @@ export function sessionStamp(session) {
   return session ? `${session.user.id}:${session.accessToken}` : '';
 }
 
-function accountProof(value) {
-  const { accountId, accountCode } = value || {};
-  if (typeof accountId !== 'string' || !accountId.trim() || typeof accountCode !== 'string' || !accountCode.trim()) {
-    throw new Error('请先授权 Rokid 账号');
+function deviceIdentity(value) {
+  if (typeof value !== 'string' || !value.trim() || value.length > 255 || /[\s\p{Cc}\p{Cf}]/u.test(value)) {
+    throw new Error('眼镜设备标识无效，请重新打开游戏');
   }
-  return { accountId, accountCode };
+  return value;
 }
 
 export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.localStorage,
   fetcher = globalThis.fetch, clock = () => Date.now() } = {}) {
-  let confirmedRokidToken = null;
+  let confirmedDeviceToken = null;
   let linkedConfirmationRevision = 0;
   function read(key) {
     try { return JSON.parse(storage.getItem(key)); } catch { return null; }
@@ -62,25 +61,25 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
   }
   function session() {
     const saved = storedSession();
-    if (saved?.rokidBound && saved.accessToken !== confirmedRokidToken) return null;
+    if ((saved?.deviceBound || saved?.rokidBound) && saved.accessToken !== confirmedDeviceToken) return null;
     return saved;
   }
   function clearSession() {
     linkedConfirmationRevision++;
-    confirmedRokidToken = null;
+    confirmedDeviceToken = null;
     remove(SESSION_KEY);
     remove(PENDING_KEY);
   }
 
-  function linkedSession(data, accountId) {
-    if (data?.rokidBound !== true || typeof data.accessToken !== 'string' || !data.accessToken ||
+  function linkedSession(data, agentDeviceId) {
+    if (data?.deviceBound !== true || typeof data.accessToken !== 'string' || !data.accessToken ||
         !data.user?.phoneVerified || typeof data.user.id !== 'string' ||
         !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= clock()) {
-      throw new Error('绑定会话无效，请重新验证 Rokid 账号');
+      throw new Error('绑定会话无效，请重新扫码绑定');
     }
     const { id, nickname, phoneVerified, phoneMasked } = data.user;
-    return { origin, accessToken: data.accessToken, expiresAt: data.expiresAt, rokidBound: true,
-      rokidAccountId: accountId, user: { id, nickname, phoneVerified, phoneMasked } };
+    return { origin, accessToken: data.accessToken, expiresAt: data.expiresAt, deviceBound: true,
+      agentDeviceId, user: { id, nickname, phoneVerified, phoneMasked } };
   }
   async function request(path, { method = 'GET', body, token, signal } = {}) {
     const base = serviceOrigin(origin);
@@ -120,12 +119,12 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
   }
   return {
     origin, session, storedSession, clearSession, request,
-    lockLinkedSession() { linkedConfirmationRevision++; confirmedRokidToken = null; },
-    async confirmLinkedSession(accountId, signal) {
+    lockLinkedSession() { linkedConfirmationRevision++; confirmedDeviceToken = null; },
+    async confirmDeviceSession(agentDeviceId, signal) {
       const revision = ++linkedConfirmationRevision;
-      confirmedRokidToken = null;
+      confirmedDeviceToken = null;
       const current = storedSession();
-      if (!current?.rokidBound || current.rokidAccountId !== accountId) return null;
+      if (!current?.deviceBound || current.agentDeviceId !== deviceIdentity(agentDeviceId)) return null;
       const owner = sessionStamp(current);
       if (signal?.aborted) throw new Error('操作已取消');
       let data;
@@ -137,45 +136,35 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
       }
       if (signal?.aborted) throw new Error('操作已取消');
       if (revision !== linkedConfirmationRevision || sessionStamp(storedSession()) !== owner) return null;
-      if (data?.rokidBound === false) {
+      if (data?.deviceBound === false) {
         clearSession();
         return null;
       }
-      if (data?.rokidBound !== true || data.user?.id !== current.user.id || data.user?.phoneVerified !== true) {
+      if (data?.deviceBound !== true || data.user?.id !== current.user.id || data.user?.phoneVerified !== true) {
         throw new Error('绑定状态无效，请稍后重试');
       }
-      confirmedRokidToken = current.accessToken;
+      confirmedDeviceToken = current.accessToken;
       return session();
     },
     configured() { try { serviceOrigin(origin); return true; } catch { return false; } },
-    async claim(raw, credentials, signal) {
+    async claim(raw, agentDeviceId, signal) {
       const ticket = bindingTicket(raw, origin);
-      const proof = accountProof(credentials);
-      const data = await request('/bindings/claim', { method: 'POST', body: { ticket, ...proof }, signal });
-      return linkedSession(data, proof.accountId);
-    },
-    async restoreRokid(credentials, signal) {
-      const proof = accountProof(credentials);
-      try {
-        const data = await request('/auth/rokid', { method: 'POST', body: proof, signal });
-        return linkedSession(data, proof.accountId);
-      } catch (error) {
-        if (error.status === 404 && error.code === 'ROKID_NOT_BOUND') return null;
-        throw error;
-      }
+      const id = deviceIdentity(agentDeviceId);
+      const data = await request('/bindings/device/claim', { method: 'POST', body: { ticket, agentDeviceId: id }, signal });
+      return linkedSession(data, id);
     },
     acceptSession(value) {
       write(SESSION_KEY, value);
       linkedConfirmationRevision++;
-      confirmedRokidToken = value.rokidBound ? value.accessToken : null;
+      confirmedDeviceToken = value.deviceBound || value.rokidBound ? value.accessToken : null;
       remove(PENDING_KEY);
     },
     async logout() {
       const current = session();
       if (!current) return false;
       const token = current.accessToken;
-      const result = current.rokidBound
-        ? await request('/bindings/rokid', { method: 'DELETE', token })
+      const result = current.deviceBound || current.rokidBound
+        ? await request(current.deviceBound ? '/bindings/device' : '/bindings/rokid', { method: 'DELETE', token })
         : await request('/auth/logout', { method: 'POST', body: {}, token });
       if (result?.ok !== true) throw new Error('服务未确认，请稍后重试');
       if (storedSession()?.accessToken === token) clearSession();

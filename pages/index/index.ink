@@ -9,7 +9,7 @@ import { getSprintBlock, sprintBlockProfile, sprintBlockVariant, sprintBlockProg
 import { paceDelta, pickSprintFocus, readSprintRecord, recordSprint } from './sprint-record.js';
 import { switchScan } from './switch-scan.js';
 import { gameClient, sessionStamp } from '../../network/client.js';
-import { getRokidCredentials } from '../../network/rokid-account.js';
+import { getAgentDeviceId } from '../../network/device-identity.js';
 import { createScoreSession } from '../../network/score-session.js';
 import { createMusicPlayer, musicTrackForState } from './music.js';
 import { createAnnouncer } from './announcer.js';
@@ -317,7 +317,7 @@ export default {
     this.announcer = createAnnouncer({ onSpeakingChange: speaking => this.music.setSpeaking?.(speaking) });
     this.scores = createScoreSession(gameClient);
     this.ownerStamp = sessionStamp(gameClient.session());
-    this.rokidRecovery = null;
+    this.deviceRecovery = null;
     this.cloudMessage = '';
     this.weeklyIntroOwner = '';
     this.weeklyIntroDone = false;
@@ -356,8 +356,8 @@ export default {
     this.music.resume();
     if (this.context) {
       if (this.phase === 'ready') {
-        this.restoreRokidSession();
-        if (this.rokidRecovery) this.showHome(now());
+        this.restoreDeviceSession();
+        if (this.deviceRecovery) this.showHome(now());
       }
       this.paint(now());
       this.queueFrame();
@@ -369,7 +369,7 @@ export default {
   onReady() {
     this.context = wx.createCanvasContext('repair-board');
     this.setData(displayLayout());
-    this.restoreRokidSession();
+    this.restoreDeviceSession();
     this.showHome(now());
     console.log('[signal] ready');
   },
@@ -378,7 +378,7 @@ export default {
     this.visible = false;
     this.cancelWeeklyWelcome();
     this.announcer.cancel();
-    this.cancelRokidRecovery();
+    this.cancelDeviceRecovery();
     this.hiddenAt = now();
     this.keyHeld = false;
     this.stopFrame();
@@ -395,7 +395,7 @@ export default {
     }
     this.cancelWeeklyWelcome();
     this.announcer.destroy();
-    this.cancelRokidRecovery();
+    this.cancelDeviceRecovery();
     this.stopFrame();
     this.music.destroy();
     for (const sound of Object.values(this.sounds)) sound.destroy();
@@ -464,9 +464,9 @@ export default {
     }
   },
 
-  cancelRokidRecovery() {
-    this.rokidRecovery?.abort();
-    this.rokidRecovery = null;
+  cancelDeviceRecovery() {
+    this.deviceRecovery?.abort();
+    this.deviceRecovery = null;
   },
 
   cancelWeeklyWelcome() {
@@ -476,7 +476,7 @@ export default {
 
   async loadWeeklyWelcome() {
     const current = gameClient.session();
-    if (!this.visible || this.phase !== 'ready' || this.entering || !current?.rokidBound
+    if (!this.visible || this.phase !== 'ready' || this.entering || !current?.deviceBound
       || !gameClient.configured() || typeof gameClient.leaderboard !== 'function') return;
     const owner = sessionStamp(current);
     if (owner === this.weeklyIntroOwner && (this.weeklyIntroDone || this.weeklyRequest)) return;
@@ -521,7 +521,7 @@ export default {
 
   announceWeeklyResult() {
     if (!this.visible || this.phase !== 'sprintResult' || this.entering || this.weeklyOutcomeAnnounced
-      || !gameClient.session()?.rokidBound || this.weeklyOutcomeOwner !== sessionStamp(gameClient.session())) return;
+      || !gameClient.session()?.deviceBound || this.weeklyOutcomeOwner !== sessionStamp(gameClient.session())) return;
     const feedback = resultWeeklyFeedback(this.weeklyOutcome);
     if (!feedback) return;
     this.weeklyOutcomeAnnounced = true;
@@ -530,42 +530,35 @@ export default {
   },
 
   accountAccessBlocked() {
-    return Boolean(this.rokidRecovery || (gameClient.storedSession()?.rokidBound && !gameClient.session()));
+    const saved = gameClient.storedSession();
+    return Boolean(this.deviceRecovery || ((saved?.deviceBound || saved?.rokidBound) && !gameClient.session()));
   },
 
-  async restoreRokidSession() {
-    if (this.launchMode === 'campaign' || this.rokidRecovery || !gameClient.configured()
-      || (gameClient.session() && (!gameClient.session().rokidBound || this.phase !== 'ready'))) return;
-    const owner = sessionStamp(gameClient.storedSession());
+  async restoreDeviceSession() {
+    if (this.launchMode === 'campaign' || this.deviceRecovery || !gameClient.configured()
+      || (gameClient.session() && this.phase !== 'ready')) return;
+    const saved = gameClient.storedSession();
+    // A public device ID never grants a session. Only an existing bearer can
+    // restore this installation; missing/expired credentials need a fresh scan.
+    if (!saved) return;
+    const owner = sessionStamp(saved);
     gameClient.lockLinkedSession();
     const controller = new AbortController();
-    this.rokidRecovery = controller;
+    this.deviceRecovery = controller;
     const { signal } = controller;
     try {
-      const credentials = await getRokidCredentials({ signal, requireCode: false });
-      const saved = gameClient.storedSession();
-      if (signal.aborted || (saved && sessionStamp(saved) !== owner)) return;
-      if (saved?.rokidAccountId === credentials.accountId) {
-        if (!credentials.accountCode) return;
-        const confirmed = await gameClient.confirmLinkedSession(credentials.accountId, signal);
-        if (signal.aborted || confirmed) return;
-        const current = gameClient.storedSession();
-        if (current && sessionStamp(current) !== owner) return;
-      } else if (saved) {
+      const agentDeviceId = getAgentDeviceId();
+      const current = gameClient.storedSession();
+      if (signal.aborted || sessionStamp(current) !== owner) return;
+      if (!current?.deviceBound || current.agentDeviceId !== agentDeviceId) {
         gameClient.clearSession();
+        return;
       }
-      if (!credentials.accountCode) return;
-      const restored = await gameClient.restoreRokid(credentials, signal);
-      if (!signal.aborted && !gameClient.session()) {
-        const current = gameClient.storedSession();
-        if (current && sessionStamp(current) !== owner) return;
-        if (restored) gameClient.acceptSession(restored);
-        else gameClient.clearSession();
-      }
-    } catch { /* The same home can still start a local game. */ }
+      await gameClient.confirmDeviceSession(agentDeviceId, signal);
+    } catch { /* Cached credentials stay private; a local game is available. */ }
     finally {
-      if (this.rokidRecovery === controller) {
-        this.rokidRecovery = null;
+      if (this.deviceRecovery === controller) {
+        this.deviceRecovery = null;
         if (this.visible && this.context && this.phase === 'ready') {
           this.ownerStamp = sessionStamp(gameClient.session());
           this.sprintRecord = loadSprintRecord();
@@ -620,8 +613,8 @@ export default {
     this.weeklyOutcomeOwner = '';
     this.weeklyOutcomeAnnounced = false;
     this.entering = true;
-    const current = this.rokidRecovery ? null : gameClient.session();
-    this.cancelRokidRecovery();
+    const current = this.deviceRecovery ? null : gameClient.session();
+    this.cancelDeviceRecovery();
     const owner = sessionStamp(current);
     this.scores.reset();
     this.resultSerial = (this.resultSerial || 0) + 1;
@@ -949,7 +942,7 @@ export default {
     });
     console.log(`[signal] sprint ended ${points} ${outcome}`);
     this.announceWeeklyResult();
-    this.restoreRokidSession();
+    this.restoreDeviceSession();
   },
 
   showBoundary(mode, time) {

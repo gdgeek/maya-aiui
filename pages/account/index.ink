@@ -1,12 +1,11 @@
 <script setup>
 import { bindingTicket, gameClient } from '../../network/client.js';
 import { scanBindingCode } from '../../network/scanner.js';
-import { getRokidCredentials } from '../../network/rokid-account.js';
+import { getAgentDeviceId } from '../../network/device-identity.js';
 
 const scanGuide = '在微信小程序打开绑定二维码，再用眼镜扫描。';
 const scanAction = { id: 'scan', label: '扫描绑定码' };
 const backAction = { id: 'back', label: '返回游戏' };
-const profileRefreshMs = 4 * 60 * 1000;
 const scanEntryGuardMs = 750;
 const scanHintDelayMs = 5000;
 const bindingSuccessHoldMs = 900;
@@ -24,9 +23,10 @@ function rankFields(items = []) {
 
 export default {
   data: {
-    view: 'account', title: '账号与排行榜', nickname: '尚未绑定微信', phone: '',
+    view: 'account', title: '账号与排行榜', nickname: '眼镜尚未绑定', phone: '',
     status: scanGuide,
     bound: false, busy: false, configured: false, selected: 0,
+    scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '',
     mine: '', actions: [], period: 'all',
     firstAction: '', secondAction: '', thirdAction: '', fourthAction: '',
     ...rankFields(),
@@ -38,6 +38,7 @@ export default {
   },
   onShow() {
     this.visible = true;
+    this.backKeyPending = false;
     this.setData({ busy: false, configured: gameClient.configured() });
     this.refreshAccount();
     if (this.bindEntry || this.data.view === 'scan') {
@@ -49,6 +50,7 @@ export default {
   onHide() {
     this.visible = false;
     this.keyHeld = false;
+    this.backKeyPending = false;
     this.scanExitKey = null;
     this.clearBindingFeedback();
     this.revision++;
@@ -56,40 +58,43 @@ export default {
   },
   onUnload() { this.onHide(); },
   onTargetChanged(target) {
-    if (this.hostTarget !== target) this.scanExitKey = null;
+    if (this.hostTarget !== target) {
+      this.scanExitKey = null;
+      this.backKeyPending = false;
+    }
     this.hostTarget = target;
     if (!this.visible || this.data.view !== 'scan' || this.data.bound) return;
     if (target === '_blank') this.scan();
     else if (target === '_current') {
       this.revision++;
       this.operation?.abort();
-      this.setData({ busy: false, status: '双击全屏开始扫码' });
+      this.setData({ busy: false, scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击全屏开始扫码' });
     }
   },
   refreshAccount() {
     const saved = gameClient.session();
     const actions = this.bindEntry ? (saved ? [backAction] : [scanAction, backAction])
       : saved ? [{ id: 'board', label: '排行榜' }, { id: 'retry', label: '重试上传' },
-        { id: 'logout', label: saved.rokidBound ? '解除绑定' : '退出账号' }, backAction]
+        { id: 'logout', label: saved.deviceBound || saved.rokidBound ? '解除绑定' : '退出账号' }, backAction]
         : [scanAction, { id: 'board', label: '排行榜' }, backAction];
     const [first, second, third, fourth] = actions;
-    this.setData({ bound: Boolean(saved), nickname: saved?.user.nickname || (saved ? '微信玩家' : '尚未绑定微信'),
+    this.setData({ bound: Boolean(saved), nickname: saved?.user.nickname || (saved ? '微信玩家' : '眼镜尚未绑定'),
       phone: saved?.user.phoneMasked || '', actions, selected: 0,
       firstAction: first?.label || '', secondAction: second?.label || '',
       thirdAction: third?.label || '', fourthAction: fourth?.label || '' });
   },
   onKeyDown(event) {
+    if (!this.visible) return;
     if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
       event.preventDefault();
       if (!event.repeat && Date.now() >= this.scanExitReadyAt) {
-        if (event.code === 'Backspace') { this.exitScan(); return; }
         this.scanExitKey = event.code;
       }
       return;
     }
     if (event.code === 'Backspace') {
       event.preventDefault();
-      if (!event.repeat) this.activate('back');
+      if (!event.repeat) this.backKeyPending = true;
       return;
     }
     if (['ArrowDown', 'ArrowUp'].includes(event.code)) {
@@ -114,7 +119,16 @@ export default {
   onKeyUp(event) {
     if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
       event.preventDefault();
-      if (event.code === this.scanExitKey) this.exitScan();
+      const requested = event.code === this.scanExitKey;
+      this.scanExitKey = null;
+      if (this.visible && requested) this.exitScan();
+      return;
+    }
+    if (event.code === 'Backspace') {
+      event.preventDefault();
+      const requested = this.backKeyPending;
+      this.backKeyPending = false;
+      if (this.visible && requested) this.activate('back');
       return;
     }
     if (['Enter', 'GlobalHook', 'ArrowDown', 'ArrowUp'].includes(event.code)) event.preventDefault();
@@ -125,6 +139,7 @@ export default {
   tapThird() { this.activate(this.data.actions[2]?.id); },
   tapFourth() { this.activate(this.data.actions[3]?.id); },
   activate(action) {
+    if (!this.visible) return;
     if (action === 'back') {
       this.revision++;
       this.operation?.abort();
@@ -143,17 +158,46 @@ export default {
     this.revision++;
     this.operation?.abort();
     this.setData({ view: 'account', selected: 0, busy: false,
-      status: gameClient.session() ? '已绑定微信。返回游戏即可开局。' : scanGuide });
+      status: gameClient.session() ? '眼镜已绑定。返回游戏即可开局。' : scanGuide });
     this.refreshAccount();
   },
   openScanner() {
+    this.clearScanSound();
     this.keyHeld = false;
+    this.backKeyPending = false;
     this.scanExitKey = null;
     this.scanClosing = false;
     // The host can deliver a second confirmation event after opening this page.
     this.scanExitReadyAt = Date.now() + scanEntryGuardMs;
-    this.setData({ view: 'scan', status: this.data.bound ? '微信已绑定' : '将小程序绑定码对准框内' });
+    this.setData({ view: 'scan', scanPhase: this.data.bound ? 'success' : 'waiting',
+      scanTitle: this.data.bound ? '眼镜已绑定' : '准备扫码', scanHint: '',
+      status: this.data.bound ? '眼镜已绑定' : '正在准备相机' });
     return this.scan();
+  },
+  retryScan() {
+    if (!this.visible || this.data.busy || this.data.view !== 'scan' || this.data.scanPhase !== 'error') return;
+    this.operation?.abort();
+    return this.openScanner();
+  },
+  returnToGame() { this.activate('back'); },
+  clearScanSound() {
+    try { this.scanSound?.destroy(); }
+    catch (error) { console.warn('[binding] scan sound cleanup failed', String(error)); }
+    this.scanSound = null;
+  },
+  playScanDetected() {
+    this.clearScanSound();
+    if (typeof Sound !== 'function') return;
+    try {
+      this.scanSound = new Sound('/assets/start.wav');
+      this.scanSound.volume = 0.16;
+      const playing = this.scanSound.play();
+      if (playing && typeof playing.catch === 'function') {
+        playing.catch(error => console.warn('[binding] scan sound unavailable', String(error)));
+      }
+    } catch (error) {
+      console.warn('[binding] scan sound unavailable', String(error));
+    }
   },
   exitScan() {
     if (!this.visible || this.data.view !== 'scan' || this.scanClosing || Date.now() < this.scanExitReadyAt) return;
@@ -162,17 +206,20 @@ export default {
     this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
-    this.setData({ busy: false });
+    this.setData({ busy: false, scanPhase: 'waiting' });
     if (this.bindEntry) wx.navigateBack();
     else this.showAccount();
   },
   showBindingSuccess() {
-    this.setData({ status: '微信绑定成功，正在返回' });
+    this.setData({ scanPhase: 'success', scanTitle: '眼镜绑定成功', scanHint: '', status: '眼镜绑定成功，正在返回' });
     if (typeof Sound === 'function') {
       try {
         this.bindingSound = new Sound('/assets/repair.wav');
         this.bindingSound.volume = 0.24;
-        this.bindingSound.play();
+        const playing = this.bindingSound.play();
+        if (playing && typeof playing.catch === 'function') {
+          playing.catch(error => console.warn('[binding] success sound unavailable', String(error)));
+        }
       } catch (error) {
         console.warn('[binding] success sound unavailable', String(error));
       }
@@ -180,6 +227,7 @@ export default {
     this.bindingReturnTimer = setTimeout(() => this.exitScan(), bindingSuccessHoldMs);
   },
   clearBindingFeedback() {
+    this.clearScanSound();
     if (this.bindingReturnTimer != null) clearTimeout(this.bindingReturnTimer);
     this.bindingReturnTimer = null;
     try {
@@ -192,24 +240,23 @@ export default {
   async scan() {
     if (this.data.bound || this.data.busy) return;
     if (!gameClient.configured()) {
-      this.setData({ status: '绑定服务尚未配置' });
+      this.setData({ scanPhase: 'error', scanTitle: '绑定服务不可用', scanHint: '请返回游戏，稍后重试', status: '绑定服务尚未配置' });
       return;
     }
     const viewportHeight = typeof window === 'undefined' ? 0 : Number(window.innerHeight);
     if (this.hostTarget === '_current' || (!this.hostTarget && viewportHeight > 0 && viewportHeight <= 170)) {
-      this.setData({ status: '双击全屏开始扫码' });
+      this.setData({ scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击全屏开始扫码' });
       return;
     }
     const revision = ++this.revision;
     this.operation = new AbortController();
     const { signal } = this.operation;
-    this.setData({ busy: true, status: '正在读取 Rokid 账号…' });
+    this.setData({ busy: true, scanPhase: 'device', scanTitle: '正在准备扫码', scanHint: '', status: '正在读取眼镜身份…' });
     let hintTimer = null;
     try {
-      let credentials = await getRokidCredentials({ signal });
+      const agentDeviceId = getAgentDeviceId();
       if (!this.visible || revision !== this.revision) return;
-      const readAt = Date.now();
-      this.setData({ status: '将小程序绑定码对准框内' });
+      this.setData({ scanPhase: 'camera', scanTitle: '扫描绑定码', status: '将小程序绑定码对准框内' });
       hintTimer = setTimeout(() => {
         if (this.visible && revision === this.revision) {
           this.setData({ status: '还没识别到绑定码，请对准小程序里带倒计时的二维码' });
@@ -225,24 +272,22 @@ export default {
       if (hintTimer != null) clearTimeout(hintTimer);
       hintTimer = null;
       if (!this.visible || revision !== this.revision) return;
-      this.setData({ status: '正在绑定微信…' });
-      if (Date.now() - readAt >= profileRefreshMs) {
-        const renewed = await getRokidCredentials({ signal });
-        if (!this.visible || revision !== this.revision) return;
-        if (credentials.accountId !== renewed.accountId) throw new Error('Rokid 账号已切换，请重新扫码');
-        credentials = renewed;
-      }
-      const saved = await gameClient.claim(raw, credentials, signal);
+      this.playScanDetected();
+      this.setData({ scanPhase: 'binding', scanTitle: '正在绑定眼镜', status: '正在绑定眼镜…' });
+      const saved = await gameClient.claim(raw, agentDeviceId, signal);
       if (!this.visible || revision !== this.revision) return;
       gameClient.acceptSession(saved);
       this.refreshAccount();
       this.showBindingSuccess();
     } catch (error) {
       if (this.visible && revision === this.revision) {
-        const status = error.code === 'ROKID_ALREADY_BOUND' ? '已有绑定，请先在原微信账号的小程序解除绑定'
-          : error.code === 'ROKID_VERIFICATION_FAILED' ? 'Rokid 账号校验失败，请重新进入扫码页'
-          : error.message || '扫码失败，请重新对准后再试';
-        this.setData({ status });
+        const scanTitle = error.code === 'DEVICE_ALREADY_BOUND' ? '这副眼镜已有绑定'
+          : this.data.scanPhase === 'device' ? '眼镜身份读取失败'
+          : this.data.scanPhase === 'camera' ? '扫码未完成' : '眼镜绑定失败';
+        const status = error.code === 'DEVICE_ALREADY_BOUND' ? '这副眼镜已有绑定，请先在原微信账号的小程序解除绑定'
+          : error.message || '本次操作未完成，请稍后重试';
+        this.setData({ scanPhase: 'error', scanTitle,
+          scanHint: '可以重新尝试，或返回游戏', status });
       }
     } finally {
       if (hintTimer != null) clearTimeout(hintTimer);
@@ -294,14 +339,15 @@ export default {
   },
   async logout() {
     const revision = ++this.revision;
-    const linked = Boolean(gameClient.session()?.rokidBound);
+    const saved = gameClient.session();
+    const linked = Boolean(saved?.deviceBound || saved?.rokidBound);
     this.setData({ busy: true });
     let status;
     try {
       await gameClient.logout();
       status = linked ? '已解除绑定，可以重新扫码' : '已退出。换人使用时，请让新玩家重新扫码绑定。';
     } catch (error) {
-      status = error.status === 401 ? '登录已失效，请返回游戏重新验证账号'
+      status = error.status === 401 ? '绑定状态已失效，请返回游戏重新扫码'
         : linked ? '未能解除绑定，请检查网络后重试' : '未能退出账号，请稍后重试';
     }
     finally {
@@ -349,8 +395,14 @@ export default {
       </view>
     </view>
     <view ink:if="{{view === 'scan'}}" class="finder">
+      <text class="finder-title">{{scanTitle}}</text>
       <text class="finder-status">{{status}}</text>
-      <view class="finder-frame {{bound ? 'finder-bound' : ''}}"></view>
+      <view ink:if="{{scanPhase === 'camera'}}" class="finder-frame"></view>
+      <text ink:if="{{scanHint}}" class="finder-hint">{{scanHint}}</text>
+      <view ink:if="{{scanPhase === 'error'}}" class="actions">
+        <button class="action finder-retry" bindtap="retryScan">重新尝试</button>
+        <button class="action finder-return" bindtap="returnToGame">返回游戏</button>
+      </view>
       <text class="finder-exit" bindtap="exitScan">单击退出</text>
     </view>
     <text ink:if="{{view !== 'scan'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
@@ -371,9 +423,11 @@ export default {
 .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mine { font-size: 12px; line-height: 15px; color: #b8b8b8; }
 .finder { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 6px; }
+.finder-title { font-size: 18px; font-weight: bold; line-height: 24px; text-align: center; }
 .finder-status { font-size: 14px; line-height: 19px; text-align: center; }
+.finder-hint { font-size: 13px; line-height: 18px; color: #cccccc; text-align: center; }
 .finder-frame { width: 116px; height: 74px; border: 2px solid #b8b8b8; }
-.finder-bound { border-color: #ffffff; }
+.finder-retry, .finder-return { padding: 5px 12px; font-size: 14px; line-height: 19px; }
 .finder-exit { font-size: 12px; line-height: 16px; color: #cccccc; }
 @media (target: _blank) {
   .finder { padding-top: 32px; gap: 12px; }

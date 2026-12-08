@@ -12,7 +12,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function boundUser(id = '1') {
   return { user: { id, nickname: `玩家${id}` }, accessToken: `token-${id}`,
-    rokidBound: true, rokidAccountId: `rokid-${id}` };
+    deviceBound: true, agentDeviceId: 'cid_fixture-device' };
 }
 
 function weekWindow() {
@@ -29,10 +29,10 @@ function improvedResult(overrides = {}) {
     score: 14, previousBestScore: 10, improved: true, ...overrides } };
 }
 
-async function loadGame({ initialSession = boundUser(), configured = true, leaderboard, credentials, restoreRokid } = {}) {
+async function loadGame({ initialSession = boundUser(), configured = true, leaderboard, identity, confirmDeviceSession, initiallyLocked = false } = {}) {
   const file = new URL('../pages/index/index.ink', import.meta.url);
   const script = (await readFile(file, 'utf8')).match(/<script setup>([\s\S]*?)<\/script>/)[1];
-  const state = { current: initialSession, saved: initialSession };
+  const state = { current: initiallyLocked ? null : initialSession, saved: initialSession };
   const boardRequests = [], uploads = [], spoken = [], events = [];
   let scoreActive = false;
   let announcerDestroyed = false;
@@ -41,7 +41,12 @@ async function loadGame({ initialSession = boundUser(), configured = true, leade
     lockLinkedSession() {},
     acceptSession(value) { state.current = value; state.saved = value; },
     clearSession() { state.current = null; state.saved = null; },
-    async restoreRokid(proof, signal) { return restoreRokid ? restoreRokid(proof, signal) : boundUser(); },
+    async confirmDeviceSession(id, signal) {
+      const saved = state.saved;
+      const result = confirmDeviceSession ? await confirmDeviceSession(id, signal) : saved;
+      if (!signal?.aborted && state.saved === saved && result) state.current = result;
+      return state.current;
+    },
     leaderboard(period, signal) {
       const request = { period, signal };
       boardRequests.push(request);
@@ -71,7 +76,7 @@ async function loadGame({ initialSession = boundUser(), configured = true, leade
     for (const name of match[1].split(',').map(value => value.trim())) {
       const helpers = { gameClient: client, createScoreSession: () => scores,
         createMusicPlayer: () => music, createAnnouncer: () => announcer,
-        getRokidCredentials: credentials || (async () => { throw new Error('not authorized'); }) };
+        getAgentDeviceId: identity || (() => 'cid_fixture-device') };
       names.push(name);
       values.push(helpers[name] ?? module[name]);
     }
@@ -98,13 +103,15 @@ function completeOpening(page, time = 1000) {
 
 test('binding recovery welcomes with the current week rank once per owner and once on each fresh launch', async () => {
   const restored = boundUser();
-  const game = await loadGame({ initialSession: null,
-    credentials: async () => ({ accountId: restored.rokidAccountId, accountCode: 'proof' }),
-    restoreRokid: async () => restored });
+  const check = deferred();
+  const game = await loadGame({ initialSession: restored, initiallyLocked: true,
+    identity: () => restored.agentDeviceId,
+    confirmDeviceSession: () => check.promise });
   const { page, spoken, boardRequests } = game;
-  const recovery = page.restoreRokidSession();
+  const recovery = page.restoreDeviceSession();
   page.showHome(0);
-  assert.equal(boardRequests.length, 0, 'a pending account proof does not query the public rank');
+  assert.equal(boardRequests.length, 0, 'a pending bearer check does not query the public rank');
+  check.resolve(restored);
   await recovery;
   await flush();
   assert.equal(boardRequests.length, 1);
@@ -128,7 +135,7 @@ test('binding recovery welcomes with the current week rank once per owner and on
 });
 
 test('unbound players do not request weekly ranks or speak a welcome', async () => {
-  for (const initialSession of [null, { ...boundUser(), rokidBound: false }]) {
+  for (const initialSession of [null, { ...boundUser(), deviceBound: false }]) {
     const { page, boardRequests, spoken } = await loadGame({ initialSession });
     page.showHome(0);
     page.onShow();

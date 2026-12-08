@@ -5,7 +5,7 @@ import { bindingTicket, createGameClient, sessionStamp } from '../network/client
 
 const origin = 'https://game.example.test';
 const bindingCode = `${origin}/bind?ticket=${'x'.repeat(43)}`;
-const rokidProof = { accountId: 'rokid-fixture', accountCode: 'once-fixture' };
+const agentDeviceId = 'agent-device-fixture';
 
 async function loadAccount(client, query, scan = () => {}, host = {}) {
   const text = await readFile(new URL('../pages/account/index.ink', import.meta.url), 'utf8');
@@ -13,10 +13,10 @@ async function loadAccount(client, query, scan = () => {}, host = {}) {
     .replace(/import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('export default', 'return');
   const definition = new Function(
-    'gameClient', 'scanBindingCode', 'bindingTicket', 'getRokidCredentials', 'wx', 'window',
+    'gameClient', 'scanBindingCode', 'bindingTicket', 'getAgentDeviceId', 'wx', 'window',
     'Date', 'Sound', 'setTimeout', 'clearTimeout', script,
   )(
-    client, scan, bindingTicket, host.credentials || (async () => rokidProof),
+    client, scan, bindingTicket, host.deviceIdentity || (() => agentDeviceId),
     { navigateBack: host.navigateBack || (() => {}) }, { innerHeight: host.height ?? 352 },
     host.clock ? { now: host.clock } : Date, host.Sound,
     host.setTimeout || setTimeout, host.clearTimeout || clearTimeout,
@@ -40,18 +40,19 @@ test('binding success stores the session, plays a sound and returns after showin
   let scans = 0;
   let time = 0;
   let navigations = 0;
-  let sounds = 0;
+  const sounds = [];
   let destroyed = 0;
   const timers = new Map();
   const client = {
     origin,
     configured: () => true,
     session: () => session,
-    async claim(qr, credentials) {
+    async claim(qr, deviceId) {
       assert.equal(qr, bindingCode);
-      assert.deepEqual(credentials, rokidProof);
+      assert.equal(deviceId, agentDeviceId);
+      assert.deepEqual(sounds, ['/assets/start.wav']);
       claims++;
-      return { user: { nickname: '测试玩家', phoneVerified: true } };
+      return { deviceBound: true, agentDeviceId, user: { nickname: '测试玩家', phoneVerified: true } };
     },
     acceptSession(value) { session = value; },
   };
@@ -60,6 +61,8 @@ test('binding success stores the session, plays a sound and returns after showin
     assert.equal(accept('https://unrelated.example.test/hello'), false);
     assert.equal(accept(`${origin}/bind?ticket=invalid`), false);
     assert.equal(accept(bindingCode), true);
+    assert.equal(accept(bindingCode), true);
+    assert.deepEqual(sounds, []);
     return bindingCode;
   }, {
     clock: () => time,
@@ -70,8 +73,8 @@ test('binding success stores the session, plays a sound and returns after showin
     },
     clearTimeout(id) { timers.delete(id); },
     Sound: class {
-      constructor(path) { assert.equal(path, '/assets/repair.wav'); }
-      play() { sounds++; }
+      constructor(path) { this.path = path; }
+      play() { assert.equal(this.volume, this.path === '/assets/start.wav' ? 0.16 : 0.24); sounds.push(this.path); }
       destroy() { destroyed++; }
     },
   });
@@ -86,13 +89,14 @@ test('binding success stores the session, plays a sound and returns after showin
   assert.equal(page.data.busy, false);
   assert.match(page.data.status, /绑定成功/);
   assert.equal(session.user.nickname, '测试玩家');
-  assert.equal(sounds, 1);
+  assert.equal(session.deviceBound, true); assert.equal(session.agentDeviceId, agentDeviceId);
+  assert.deepEqual(sounds, ['/assets/start.wav', '/assets/repair.wav']);
   assert.equal(navigations, 0);
   assert.deepEqual([...timers.values()], [900]);
   time = 900;
   [...timers.keys()][0]();
   assert.equal(navigations, 1);
-  assert.equal(destroyed, 1);
+  assert.equal(destroyed, 2);
   assert.equal(timers.size, 0);
   await page.onShow();
   assert.equal(scans, 1);
@@ -104,7 +108,7 @@ test('binding view waits in a card and starts automatically on full-screen targe
   let session = null;
   const client = { origin, configured: () => true, session: () => session,
     acceptSession(value) { session = value; },
-    async claim() { return { user: { nickname: '测试玩家', phoneVerified: true } }; } };
+    async claim() { return { deviceBound: true, agentDeviceId, user: { nickname: '测试玩家', phoneVerified: true } }; } };
   const page = await loadAccount(client, { entry: 'bind' }, async () => {
     scans++;
     return bindingCode;
@@ -126,7 +130,7 @@ test('the opening key does not exit the scanner, but a fresh press cancels a pen
   let claimSignal;
   let respond;
   const client = { origin, configured: () => true, session: () => null,
-    claim(_raw, _credentials, signal) {
+    claim(_raw, _deviceId, signal) {
       claimSignal = signal;
       return new Promise(resolve => { respond = resolve; });
     },
@@ -162,20 +166,23 @@ test('the opening key does not exit the scanner, but a fresh press cancels a pen
   assert.equal(commits, 0);
 });
 
-test('missing Rokid authorization never starts the camera or claims a ticket', async () => {
+test('an unavailable device identity never starts the camera, sounds or claims a ticket', async () => {
+  let sounds = 0;
   const client = { origin, configured: () => true, session: () => null,
-    claim() { assert.fail('an unauthorized account must not claim'); } };
+    claim() { assert.fail('a missing device identity must not claim'); } };
   const page = await loadAccount(client, { entry: 'bind' }, () => assert.fail('the camera must remain off'), {
-    credentials() { throw new Error('请在 Rokid AI App 的三方服务授权中授权账号'); },
+    deviceIdentity() { throw new Error('无法读取眼镜身份，请重新打开游戏'); },
+    Sound: class { constructor() { sounds++; } },
   });
   await page.onShow();
-  assert.match(page.data.status, /三方服务授权/);
+  assert.match(page.data.status, /眼镜身份/);
+  assert.equal(page.data.scanTitle, '眼镜身份读取失败'); assert.equal(sounds, 0);
   assert.equal(page.data.busy, false);
 });
 
 test('a binding conflict directs the player to unlink with the original WeChat account', async () => {
   const client = { origin, configured: () => true, session: () => null,
-    claim() { throw Object.assign(new Error('conflict'), { code: 'ROKID_ALREADY_BOUND' }); },
+    claim() { throw Object.assign(new Error('conflict'), { code: 'DEVICE_ALREADY_BOUND' }); },
     acceptSession() { assert.fail('a conflict must not alter sign in'); } };
   const page = await loadAccount(client, { entry: 'bind' }, async () => bindingCode);
   await page.onShow();
@@ -183,15 +190,17 @@ test('a binding conflict directs the player to unlink with the original WeChat a
   assert.equal(page.data.bound, false);
 });
 
-test('an offline unlink keeps the bound account and presents retry guidance', async () => {
-  const client = { origin, configured: () => true, session: () => ({ rokidBound: true, user: { nickname: '原玩家' } }),
-    logout() { throw new TypeError('offline'); } };
-  const page = await loadAccount(client);
-  page.onShow();
-  assert.equal(page.data.thirdAction, '解除绑定');
-  await page.logout();
-  assert.equal(page.data.bound, true);
-  assert.match(page.data.status, /未能解除绑定/);
+test('new device bindings and cached legacy bindings retain unlink retry guidance while offline', async t => {
+  for (const binding of [{ deviceBound: true, agentDeviceId }, { rokidBound: true }]) await t.test(Object.keys(binding)[0], async () => {
+    const client = { origin, configured: () => true, session: () => ({ ...binding, user: { nickname: '原玩家' } }),
+      logout() { throw new TypeError('offline'); } };
+    const page = await loadAccount(client);
+    page.onShow();
+    assert.equal(page.data.thirdAction, '解除绑定');
+    await page.logout();
+    assert.equal(page.data.bound, true);
+    assert.match(page.data.status, /未能解除绑定/);
+  });
 });
 
 test('late all-time response cannot overwrite a newer weekly selection', async () => {
@@ -318,14 +327,14 @@ function strictNativeTimers() {
   };
 }
 
-test('native timer cleanup preserves the real missing-account-authorization error before a scan hint exists', async () => {
+test('native timer cleanup preserves a missing-device-identity error before a scan hint exists', async () => {
   const timers = strictNativeTimers();
   const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
-    () => assert.fail('an unauthorized account must not open the camera'), {
-      ...timers, credentials: async () => { throw new Error('请在 Rokid AI App 的三方服务授权中授权账号'); },
+    () => assert.fail('a missing device identity must not open the camera'), {
+      ...timers, deviceIdentity: () => { throw new Error('无法读取眼镜身份，请重新打开游戏'); },
     });
   await assert.doesNotReject(() => page.onShow());
-  assert.match(page.data.status, /三方服务授权/); assert.equal(page.data.busy, false);
+  assert.match(page.data.status, /眼镜身份/); assert.equal(page.data.busy, false);
   assert.doesNotThrow(() => page.onHide()); assert.doesNotThrow(() => page.onUnload());
   assert.deepEqual(timers.cleared, []);
 });
@@ -334,7 +343,7 @@ test('native timer cleanup accepts timer zero and releases scan hints and bindin
   const timers = strictNativeTimers();
   let identity = null;
   const page = await loadAccount({ origin, configured: () => true, session: () => identity,
-    claim: async () => ({ user: { nickname: '原生计时器测试', phoneVerified: true } }), acceptSession: value => { identity = value; } },
+    claim: async () => ({ deviceBound: true, agentDeviceId, user: { nickname: '原生计时器测试', phoneVerified: true } }), acceptSession: value => { identity = value; } },
     { entry: 'bind' }, async () => bindingCode, timers);
   await page.onShow();
   assert.equal(page.data.bound, true); assert.equal(page.data.busy, false);
@@ -344,22 +353,23 @@ test('native timer cleanup accepts timer zero and releases scan hints and bindin
   assert.deepEqual(timers.cleared, [0, 1]); assert.equal(timers.active.size, 0);
 });
 
-test('hiding before account credentials resolve never clears an absent native timer or starts a camera later', async () => {
+test('hiding during camera capture clears its native timer and ignores a late code', async () => {
   const timers = strictNativeTimers(); let resolve;
-  const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
-    () => assert.fail('hidden scan must not start a camera'), { ...timers, credentials: () => new Promise(value => { resolve = value; }) });
+  const page = await loadAccount({ configured: () => true, session: () => null,
+    claim() { assert.fail('a hidden scan must not claim'); } }, { entry: 'bind' },
+    () => new Promise(value => { resolve = value; }), timers);
   const pending = page.onShow();
-  assert.doesNotThrow(() => page.onHide()); resolve(rokidProof);
+  assert.doesNotThrow(() => page.onHide()); resolve(bindingCode);
   await assert.doesNotReject(() => pending);
-  assert.deepEqual(timers.cleared, []); assert.equal(timers.active.size, 0);
+  assert.deepEqual(timers.cleared, [0]); assert.equal(timers.active.size, 0);
 });
 
-test('a fresh glasses press exits after missing account authorization with native timers', async () => {
+test('a fresh glasses press exits after missing device identity with native timers', async () => {
   const timers = strictNativeTimers(); let time = 0, navigations = 0;
   const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
-    () => assert.fail('an unauthorized account must not open the camera'), {
+    () => assert.fail('a missing device identity must not open the camera'), {
       ...timers, clock: () => time, navigateBack() { navigations++; },
-      credentials: async () => { throw new Error('请在 Rokid AI App 的三方服务授权中授权账号'); },
+      deviceIdentity: () => { throw new Error('无法读取眼镜身份，请重新打开游戏'); },
     });
   await page.onShow();
   time = 800;
@@ -370,22 +380,66 @@ test('a fresh glasses press exits after missing account authorization with nativ
   assert.equal(page.operation.signal.aborted, true);
 });
 
-test('Backspace cancels a busy scanner before credentials arrive and ignores the late result', async () => {
+test('Backspace cancels a busy camera and ignores a late detected code', async () => {
   const timers = strictNativeTimers(); let time = 0, navigations = 0, resolve;
-  const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
-    () => assert.fail('an exited scanner must not start a camera'), {
+  const page = await loadAccount({ configured: () => true, session: () => null,
+    claim() { assert.fail('an exited scanner must not claim'); } }, { entry: 'bind' },
+    () => new Promise(value => { resolve = value; }), {
       ...timers, clock: () => time, navigateBack() { navigations++; },
-      credentials: () => new Promise(value => { resolve = value; }),
     });
   const pending = page.onShow();
   assert.equal(page.data.busy, true);
   time = 800;
-  const press = { code: 'Backspace', preventDefault() {} };
-  page.onKeyDown(press); page.onKeyUp(press);
+  let prevented = 0;
+  const press = { code: 'Backspace', preventDefault() { prevented++; } };
+  page.onKeyDown(press);
+  assert.equal(navigations, 0); assert.equal(page.operation.signal.aborted, false);
+  page.onKeyDown({ ...press, repeat: true }); assert.equal(navigations, 0);
+  page.onKeyUp(press); page.onKeyUp(press);
   assert.equal(navigations, 1); assert.equal(page.data.busy, false);
+  assert.equal(prevented, 4);
   assert.equal(page.operation.signal.aborted, true);
-  resolve(rokidProof); await pending;
+  resolve(bindingCode); await pending;
   assert.equal(navigations, 1); assert.equal(page.data.bound, false);
+});
+
+test('Backspace on account and leaderboard pages navigates only on its consumed keyup', async t => {
+  for (const view of ['account', 'board']) await t.test(view, async () => {
+    let navigations = 0, prevented = 0;
+    const page = await loadAccount({ configured: () => true, session: () => null }, {}, undefined,
+      { navigateBack() { navigations++; } });
+    page.setData({ view, busy: true });
+    const press = { code: 'Backspace', preventDefault() { prevented++; } };
+    page.onKeyUp(press); assert.equal(navigations, 0);
+    page.onKeyDown({ ...press, repeat: true }); page.onKeyUp(press); assert.equal(navigations, 0);
+    page.onKeyDown(press); assert.equal(navigations, 0);
+    page.onKeyDown({ ...press, repeat: true }); assert.equal(navigations, 0);
+    page.onKeyUp(press); assert.equal(navigations, 1); assert.equal(page.data.busy, false);
+    page.onKeyUp(press); assert.equal(navigations, 1);
+    assert.equal(prevented, 7);
+  });
+});
+
+test('hiding or changing host target discards a pending Backspace exit', async t => {
+  for (const view of ['account', 'scan']) for (const interrupt of ['hide', 'target']) await t.test(`${view}: ${interrupt}`, async () => {
+    const timers = strictNativeTimers(); let navigations = 0, time = 0;
+    const page = await loadAccount({ configured: () => true, session: () => null },
+      view === 'scan' ? { entry: 'bind' } : {}, undefined, {
+        ...timers, clock: () => time, navigateBack() { navigations++; },
+        deviceIdentity() { throw new Error('device unavailable'); },
+      });
+    await page.onShow(); time = 800;
+    const press = { code: 'Backspace', preventDefault() {} };
+    page.onKeyDown(press); assert.equal(navigations, 0);
+    if (interrupt === 'hide') page.onHide();
+    else page.onTargetChanged('_current');
+    page.onKeyUp(press); page.onKeyUp(press); assert.equal(navigations, 0);
+    if (interrupt === 'hide') {
+      page.onKeyDown(press); page.onKeyUp(press); assert.equal(navigations, 0);
+      await page.onShow(); page.onKeyUp(press); assert.equal(navigations, 0);
+    }
+    page.onHide(); assert.equal(timers.active.size, 0);
+  });
 });
 
 test('busy account operations keep the return action usable and reject their late UI update', async () => {
@@ -404,4 +458,123 @@ test('busy account operations keep the return action usable and reject their lat
   const status = page.data.status;
   resolve({ bestScore: 5, rank: 1 }); await pending;
   assert.equal(page.data.status, status);
+});
+
+test('scan errors distinguish device identity, camera and binding failures', async t => {
+  const cases = [
+    { name: 'device identity unavailable', title: '眼镜身份读取失败', stage: 'device' },
+    { name: 'camera unavailable', title: '扫码未完成', stage: 'camera' },
+    { name: 'claim unavailable', title: '眼镜绑定失败', stage: 'binding' },
+  ];
+  for (const fixture of cases) await t.test(fixture.name, async () => {
+    const timers = strictNativeTimers(); let cameras = 0, claims = 0, navigations = 0;
+    const failure = () => { throw Object.assign(new Error(fixture.name), fixture.code ? { code: fixture.code } : {}); };
+    const page = await loadAccount({ origin, configured: () => true, session: () => null,
+      async claim() { claims++; if (fixture.stage === 'binding') failure(); assert.fail('an earlier failure must stop binding'); },
+    }, { entry: 'bind' }, async () => {
+      cameras++; if (fixture.stage === 'camera') failure(); return bindingCode;
+    }, { ...timers, navigateBack() { navigations++; },
+      deviceIdentity: () => { if (fixture.stage === 'device') failure(); return agentDeviceId; },
+    });
+    await page.onShow();
+    assert.equal(page.data.scanPhase, 'error'); assert.equal(page.data.scanTitle, fixture.title);
+    assert.equal(page.data.busy, false); assert.equal(page.data.bound, false);
+    assert.equal(cameras, fixture.stage === 'device' ? 0 : 1);
+    assert.equal(claims, fixture.stage === 'binding' ? 1 : 0);
+    assert.doesNotMatch(page.data.scanHint, /授权/);
+    assert.doesNotMatch(page.data.status, /对准|取景框/);
+    page.returnToGame(); assert.equal(navigations, 1);
+    assert.equal(timers.active.size, 0);
+  });
+});
+
+test('the camera opens immediately with the device ID and binds without refreshing an account proof', async () => {
+  const timers = strictNativeTimers(); let reads = 0, time = 0, readCode, bindAccount, identity = null;
+  const page = await loadAccount({ origin, configured: () => true, session: () => identity,
+    claim(_raw, deviceId) { assert.equal(deviceId, agentDeviceId); return new Promise(resolve => { bindAccount = resolve; }); },
+    acceptSession(value) { identity = value; },
+  }, { entry: 'bind' }, () => new Promise(resolve => { readCode = resolve; }), {
+    ...timers, clock: () => time, deviceIdentity: () => { reads++; return agentDeviceId; },
+  });
+  const pending = page.onShow();
+  assert.equal(page.data.scanPhase, 'camera'); assert.match(page.data.status, /对准/);
+  assert.equal(reads, 1); time = 5 * 60 * 1000;
+  readCode(bindingCode); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.data.scanPhase, 'binding'); assert.match(page.data.status, /正在绑定/);
+  bindAccount({ deviceBound: true, agentDeviceId, user: { nickname: '测试玩家', phoneVerified: true } }); await pending;
+  assert.equal(page.data.scanPhase, 'success'); assert.equal(page.data.bound, true);
+  assert.equal(page.data.busy, false); assert.equal(reads, 1); page.onHide(); assert.equal(timers.active.size, 0);
+});
+
+test('retrying after a temporary device identity failure reads the ID again and binds successfully', async () => {
+  const timers = strictNativeTimers(); let reads = 0, cameras = 0, claims = 0, identity = null;
+  const page = await loadAccount({ origin, configured: () => true, session: () => identity,
+    async claim() { claims++; return { deviceBound: true, agentDeviceId, user: { nickname: '重试玩家', phoneVerified: true } }; },
+    acceptSession(value) { identity = value; },
+  }, { entry: 'bind' }, async () => { cameras++; return bindingCode; }, {
+    ...timers, deviceIdentity: () => {
+      if (++reads === 1) throw new Error('暂时无法读取眼镜身份');
+      return agentDeviceId;
+    },
+  });
+  await page.onShow(); assert.equal(page.data.scanTitle, '眼镜身份读取失败');
+  await page.retryScan();
+  assert.equal(reads, 2); assert.equal(cameras, 1); assert.equal(claims, 1);
+  assert.equal(page.data.scanPhase, 'success'); assert.equal(page.data.bound, true);
+  page.onHide(); assert.equal(timers.active.size, 0);
+});
+
+test('an exited scan ignores its late detected code without playing the prompt sound', async () => {
+  const timers = strictNativeTimers(); let deliver, sounds = 0;
+  const page = await loadAccount({ origin, configured: () => true, session: () => null,
+    claim() { assert.fail('an exited scan must not claim'); },
+  }, { entry: 'bind' }, ({ accept }) => {
+    assert.equal(accept('https://unrelated.example.test/hello'), false);
+    return new Promise(resolve => { deliver = resolve; });
+  }, { ...timers, Sound: class { constructor() { sounds++; } } });
+  const pending = page.onShow(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sounds, 0); page.onHide(); deliver(bindingCode); await pending;
+  assert.equal(sounds, 0); assert.equal(timers.active.size, 0);
+});
+
+test('prompt audio loading and playback failures never block a valid binding', async t => {
+  for (const mode of ['unavailable', 'constructor fails', 'play throws', 'play rejects', 'success play rejects']) await t.test(mode, async () => {
+    const timers = strictNativeTimers(); let claims = 0, identity = null;
+    const Sound = mode === 'unavailable' ? undefined : class {
+      constructor(path) {
+        this.path = path;
+        if (path === '/assets/start.wav' && mode === 'constructor fails') throw new Error('sound unavailable');
+      }
+      play() {
+        if (this.path === '/assets/repair.wav' && mode === 'success play rejects') return Promise.reject(new Error('success play failed'));
+        if (this.path !== '/assets/start.wav') return;
+        if (mode === 'play throws') throw new Error('play failed');
+        if (mode === 'play rejects') return Promise.reject(new Error('play failed'));
+      }
+      destroy() {}
+    };
+    const page = await loadAccount({ origin, configured: () => true, session: () => identity,
+      async claim() { claims++; return { deviceBound: true, agentDeviceId, user: { nickname: '音频容错测试', phoneVerified: true } }; },
+      acceptSession(value) { identity = value; },
+    }, { entry: 'bind' }, async () => bindingCode, { ...timers, Sound });
+    await page.onShow();
+    assert.equal(claims, 1); assert.equal(page.data.bound, true); assert.equal(page.data.scanPhase, 'success');
+    page.onHide(); assert.equal(timers.active.size, 0);
+  });
+});
+
+test('retrying a detected code plays one quiet prompt per scan and releases each sound', async () => {
+  const timers = strictNativeTimers(); let sounds = 0, destroyed = 0, claims = 0;
+  const page = await loadAccount({ origin, configured: () => true, session: () => null,
+    async claim() { claims++; throw new Error('temporary connection failure'); },
+  }, { entry: 'bind' }, async () => bindingCode, { ...timers,
+    Sound: class {
+      constructor(path) { assert.equal(path, '/assets/start.wav'); }
+      play() { assert.equal(this.volume, 0.16); sounds++; }
+      destroy() { destroyed++; }
+    },
+  });
+  await page.onShow(); assert.equal(sounds, 1); assert.equal(claims, 1);
+  await page.retryScan(); assert.equal(sounds, 2); assert.equal(claims, 2); assert.equal(destroyed, 1);
+  page.onHide(); page.onUnload(); assert.equal(destroyed, 2); assert.equal(timers.active.size, 0);
 });
