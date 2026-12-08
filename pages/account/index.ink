@@ -7,6 +7,10 @@ const scanGuide = '在微信小程序打开绑定二维码，再用眼镜扫描�
 const scanAction = { id: 'scan', label: '扫描绑定码' };
 const backAction = { id: 'back', label: '返回游戏' };
 const profileRefreshMs = 4 * 60 * 1000;
+const scanEntryGuardMs = 750;
+const scanHintDelayMs = 5000;
+const bindingSuccessHoldMs = 900;
+const scanExitKeys = ['Enter', 'GlobalHook', 'Backspace'];
 const emptyRank = { rank: '', name: '', score: '' };
 
 function rankFields(items = []) {
@@ -45,11 +49,14 @@ export default {
   onHide() {
     this.visible = false;
     this.keyHeld = false;
+    this.scanExitKey = null;
+    this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
   },
   onUnload() { this.onHide(); },
   onTargetChanged(target) {
+    if (this.hostTarget !== target) this.scanExitKey = null;
     this.hostTarget = target;
     if (!this.visible || this.data.view !== 'scan' || this.data.bound) return;
     if (target === '_blank') this.scan();
@@ -72,15 +79,10 @@ export default {
       thirdAction: third?.label || '', fourthAction: fourth?.label || '' });
   },
   onKeyDown(event) {
-    if (this.data.view === 'scan' && event.code === 'Backspace') {
+    if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
       event.preventDefault();
-      return;
-    }
-    if (this.data.view === 'scan' && ['Enter', 'GlobalHook'].includes(event.code)) {
-      event.preventDefault();
-      if (!event.repeat && !this.keyHeld) {
-        this.keyHeld = true;
-        this.exitScan();
+      if (!event.repeat && Date.now() >= this.scanExitReadyAt) {
+        this.scanExitKey = event.code;
       }
       return;
     }
@@ -106,9 +108,9 @@ export default {
     }
   },
   onKeyUp(event) {
-    if (this.data.view === 'scan' && event.code === 'Backspace') {
+    if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
       event.preventDefault();
-      this.exitScan();
+      if (event.code === this.scanExitKey) this.exitScan();
       return;
     }
     if (['Enter', 'GlobalHook', 'ArrowDown', 'ArrowUp'].includes(event.code)) event.preventDefault();
@@ -134,14 +136,46 @@ export default {
     this.refreshAccount();
   },
   openScanner() {
+    this.keyHeld = false;
+    this.scanExitKey = null;
+    this.scanClosing = false;
+    // The host can deliver a second confirmation event after opening this page.
+    this.scanExitReadyAt = Date.now() + scanEntryGuardMs;
     this.setData({ view: 'scan', status: this.data.bound ? '微信已绑定' : '将小程序绑定码对准框内' });
     return this.scan();
   },
   exitScan() {
+    if (!this.visible || this.data.view !== 'scan' || this.scanClosing || Date.now() < this.scanExitReadyAt) return;
+    this.scanClosing = true;
+    this.scanExitKey = null;
+    this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
     if (this.bindEntry) wx.navigateBack();
     else this.showAccount();
+  },
+  showBindingSuccess() {
+    this.setData({ status: '微信绑定成功，正在返回' });
+    if (typeof Sound === 'function') {
+      try {
+        this.bindingSound = new Sound('/assets/repair.wav');
+        this.bindingSound.volume = 0.24;
+        this.bindingSound.play();
+      } catch (error) {
+        console.warn('[binding] success sound unavailable', String(error));
+      }
+    }
+    this.bindingReturnTimer = setTimeout(() => this.exitScan(), bindingSuccessHoldMs);
+  },
+  clearBindingFeedback() {
+    clearTimeout(this.bindingReturnTimer);
+    this.bindingReturnTimer = null;
+    try {
+      this.bindingSound?.destroy();
+    } catch (error) {
+      console.warn('[binding] sound cleanup failed', String(error));
+    }
+    this.bindingSound = null;
   },
   async scan() {
     if (this.data.bound || this.data.busy) return;
@@ -158,11 +192,17 @@ export default {
     this.operation = new AbortController();
     const { signal } = this.operation;
     this.setData({ busy: true, status: '正在读取 Rokid 账号…' });
+    let hintTimer;
     try {
       let credentials = await getRokidCredentials({ signal });
       if (!this.visible || revision !== this.revision) return;
       const readAt = Date.now();
       this.setData({ status: '将小程序绑定码对准框内' });
+      hintTimer = setTimeout(() => {
+        if (this.visible && revision === this.revision) {
+          this.setData({ status: '还没识别到绑定码，请对准小程序里带倒计时的二维码' });
+        }
+      }, scanHintDelayMs);
       const raw = await scanBindingCode({
         signal,
         accept(value) {
@@ -170,6 +210,7 @@ export default {
           catch { return false; }
         },
       });
+      clearTimeout(hintTimer);
       if (!this.visible || revision !== this.revision) return;
       this.setData({ status: '正在绑定微信…' });
       if (Date.now() - readAt >= profileRefreshMs) {
@@ -182,7 +223,7 @@ export default {
       if (!this.visible || revision !== this.revision) return;
       gameClient.acceptSession(saved);
       this.refreshAccount();
-      this.setData({ status: '微信绑定成功' });
+      this.showBindingSuccess();
     } catch (error) {
       if (this.visible && revision === this.revision) {
         const status = error.code === 'ROKID_ALREADY_BOUND' ? '已有绑定，请先在原微信账号的小程序解除绑定'
@@ -191,6 +232,7 @@ export default {
         this.setData({ status });
       }
     } finally {
+      clearTimeout(hintTimer);
       if (revision === this.revision) {
         this.setData({ busy: false });
       }
@@ -208,7 +250,8 @@ export default {
       const data = await gameClient.leaderboard(period, this.operation.signal);
       if (!this.visible || revision !== this.revision || period !== this.data.period || this.data.view !== 'board') return;
       if (data.period !== period) throw new Error('排行榜暂不可用，请稍后刷新');
-      this.setData({ ...rankFields(data.items), mine: data.me ? `我的第 ${data.me.rank} 名 · ${data.me.score} 分` : period === 'week' ? '本周完成一局后记录个人最佳' : '完成一局后记录个人最佳',
+      const ranked = typeof data.me?.rank === 'number' && Number.isSafeInteger(data.me.rank) && data.me.rank > 0;
+      this.setData({ ...rankFields(data.items), mine: ranked ? `我的第 ${data.me.rank} 名 · ${data.me.score} 分` : '暂无个人榜单成绩',
         status: data.items.length ? '' : period === 'week' ? '本周还没有成绩，来拿下第一名。' : '还没有成绩，来拿下第一名。' });
     } catch (error) {
       if (this.visible && revision === this.revision) this.setData({ status: error.message || '暂时无法读取排行榜' });
@@ -224,7 +267,11 @@ export default {
     this.setData({ busy: true, status: '正在重试上传成绩…' });
     try {
       const result = await gameClient.flushPending();
-      if (this.visible && revision === this.revision) this.setData({ status: result ? `上传成功 · 最佳 ${result.bestScore} 分 · 第 ${result.rank} 名` : '没有待上传成绩。' });
+      if (this.visible && revision === this.revision) {
+        const ranked = typeof result?.rank === 'number' && Number.isSafeInteger(result.rank) && result.rank > 0;
+        const ranking = ranked ? ` · 第 ${result.rank} 名` : '';
+        this.setData({ status: result ? `上传成功 · 最佳 ${result.bestScore} 分${ranking}` : '没有待上传成绩。' });
+      }
     } catch (error) {
       if (this.visible && revision === this.revision) {
         this.refreshAccount();
@@ -298,23 +345,23 @@ export default {
 </page>
 
 <style>
-.account { padding: 4px 54px; color: #d3ffb3; background: #000; display: flex; flex-direction: column; gap: 2px; }
+.account { padding: 4px 54px; color: #ffffff; background: #000; display: flex; flex-direction: column; gap: 2px; }
 .account-section { display: flex; flex-direction: column; gap: 2px; }
 .heading { font-size: 17px; font-weight: bold; line-height: 21px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .status { font-size: 14px; line-height: 19px; min-height: 43px; }
 .actions { display: flex; flex-direction: row; gap: 5px; }
-.action { padding: 3px 8px; font-size: 13px; line-height: 17px; color: #9ade9c; background: #10281a; border: 1px solid #296a3e; }
-.selected { color: #d3ffb3; border-color: #d3ffb3; background: #25513a; }
-.hint { font-size: 10px; color: #70c976; }
+.action { padding: 3px 8px; font-size: 13px; line-height: 17px; color: #cccccc; background: #181818; border: 1px solid #666666; }
+.selected { color: #ffffff; border-color: #ffffff; background: #303030; }
+.hint { font-size: 10px; color: #b8b8b8; }
 .rank-row { display: flex; flex-direction: row; align-items: center; gap: 7px; font-size: 13px; line-height: 15px; }
 .rank { width: 18px; }
 .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.mine { font-size: 12px; line-height: 15px; color: #70c976; }
+.mine { font-size: 12px; line-height: 15px; color: #b8b8b8; }
 .finder { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 6px; }
 .finder-status { font-size: 14px; line-height: 19px; text-align: center; }
-.finder-frame { width: 116px; height: 74px; border: 2px solid #70c976; }
-.finder-bound { border-color: #d3ffb3; }
-.finder-exit { font-size: 12px; line-height: 16px; color: #a7e89d; }
+.finder-frame { width: 116px; height: 74px; border: 2px solid #b8b8b8; }
+.finder-bound { border-color: #ffffff; }
+.finder-exit { font-size: 12px; line-height: 16px; color: #cccccc; }
 @media (target: _blank) {
   .finder { padding-top: 32px; gap: 12px; }
   .finder-frame { width: 168px; height: 168px; }

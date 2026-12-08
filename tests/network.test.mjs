@@ -1,0 +1,297 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { bindingTicket, createGameClient, sessionStamp } from '../network/client.js';
+import { createScoreSession } from '../network/score-session.js';
+import { scanBindingCode } from '../network/scanner.js';
+import { getRokidCredentials } from '../network/rokid-account.js';
+
+const origin = 'https://game.example.test';
+const ticket = 'x'.repeat(43);
+function storage() {
+  const data = new Map();
+  return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+}
+function saved(id = '1', token = 'token-1') {
+  return { origin, accessToken: token, user: { id, nickname: '玩家', phoneVerified: true, phoneMasked: '138****1234' },
+    expiresAt: '2030-01-01T00:00:00Z' };
+}
+const ok = data => ({ ok: true, status: 200, json: async () => data });
+
+test('leaderboard requests have explicit all/week periods and reject unsupported periods', async () => {
+  const urls = [];
+  const client = createGameClient({ origin, storage: storage(), fetcher: async url => {
+    urls.push(new URL(url));
+    return ok({ period: new URL(url).searchParams.get('period'), items: [], me: null });
+  } });
+  assert.equal((await client.leaderboard()).period, 'all');
+  assert.equal((await client.leaderboard('week')).period, 'week');
+  await assert.rejects(() => client.leaderboard('month'), /周期无效/);
+  assert.equal(urls.length, 2);
+  assert.equal(urls[0].searchParams.get('limit'), '3');
+  assert.equal(urls[1].searchParams.get('gameId'), 'leqi-manufacturing');
+});
+
+test('only accepts a single pairing ticket on the configured HTTPS origin', () => {
+  assert.equal(bindingTicket(`${origin}/bind?ticket=${ticket}`, origin), ticket);
+  for (const raw of [
+    `https://attacker.test/bind?ticket=${ticket}`, `${origin}/other?ticket=${ticket}`,
+    `${origin}/bind?ticket=${ticket}&ticket=${ticket}`, `${origin}/bind?ticket=${ticket}&redirect=https://attacker.test`,
+    `${origin}/bind?ticket=${ticket}#fragment`, `${origin}/bind?ticket=short`,
+    `https://name:secret@game.example.test/bind?ticket=${ticket}`, 'javascript:alert(1)',
+  ]) assert.throws(() => bindingTicket(raw, origin));
+});
+
+test('session is scoped to service origin, verified phone and expiration', () => {
+  const local = storage();
+  const client = createGameClient({ origin, storage: local, clock: () => Date.parse('2026-12-08') });
+  client.acceptSession(saved());
+  assert.equal(client.session().user.id, '1');
+  const another = createGameClient({ origin: 'https://another.test', storage: local });
+  assert.equal(another.session(), null);
+  client.acceptSession({ ...saved(), user: { id: '1', phoneVerified: false } });
+  assert.equal(client.session(), null);
+  client.acceptSession({ ...saved(), expiresAt: '2020-01-01T00:00:00Z' });
+  assert.equal(client.session(), null);
+});
+
+test('only the authorized Rokid account ID and one-time code leave the profile helper', async () => {
+  const loadOpen = async () => ({ createOpenAPI: async () => ({ account: { getProfile: async () => ({
+    accountId: 'original-opaque-id', code: 'one-use', mobile: '13800001111', notification: '',
+  }) } }) });
+  assert.deepEqual(await getRokidCredentials({ loadOpen }), { accountId: 'original-opaque-id', accountCode: 'one-use' });
+  const unauthorizedOpen = async () => ({
+    createOpenAPI: async () => ({ account: { getProfile: async () => ({ accountId: 'id', code: ' ' }) } }),
+  });
+  await assert.rejects(() => getRokidCredentials({ loadOpen: unauthorizedOpen }), /授权账号/);
+  assert.deepEqual(await getRokidCredentials({ loadOpen: unauthorizedOpen, requireCode: false }),
+    { accountId: 'id', accountCode: undefined });
+});
+
+test('binding and recovery send fresh Rokid proofs but never store a code or Rokid phone', async () => {
+  const proof = { accountId: 'original-opaque-id', accountCode: 'do-not-persist' };
+  const requests = [];
+  const local = storage();
+  const client = createGameClient({ origin, storage: local, fetcher: async (url, options) => {
+    requests.push({ path: new URL(url).pathname, body: JSON.parse(options.body) });
+    return ok({ ...saved(), rokidBound: true, accountCode: 'unexpected', user: { ...saved().user, rokidPhone: 'unneeded' } });
+  } });
+  await assert.rejects(() => client.claim(`${origin}/bind?ticket=${ticket}`, { ...proof, accountId: '' }), /授权/);
+  assert.equal(requests.length, 0);
+  client.acceptSession(await client.claim(`${origin}/bind?ticket=${ticket}`, proof));
+  assert.equal(client.session().rokidBound, true);
+  assert.equal(client.session().rokidAccountId, proof.accountId);
+  assert.doesNotMatch(local.getItem('leqi-device-session-v1'), /do-not-persist|accountCode|rokidPhone|unexpected/);
+  const freshProof = { ...proof, accountCode: 'new-once' };
+  assert.equal((await client.restoreRokid(freshProof)).user.id, '1');
+  assert.deepEqual(requests, [
+    { path: '/api/v1/bindings/claim', body: { ticket, ...proof } },
+    { path: '/api/v1/auth/rokid', body: freshProof },
+  ]);
+});
+
+test('Rokid restore distinguishes an unbound account from a rejected proof', async () => {
+  const proof = { accountId: 'rokid-id', accountCode: 'one-use' };
+  let code = 'ROKID_NOT_BOUND';
+  const client = createGameClient({ origin, storage: storage(), fetcher: async () => ({
+    ok: false, status: code === 'ROKID_NOT_BOUND' ? 404 : 401, json: async () => ({ error: { code } }),
+  }) });
+  assert.equal(await client.restoreRokid(proof), null);
+  code = 'ROKID_VERIFICATION_FAILED';
+  await assert.rejects(() => client.restoreRokid(proof), { code });
+});
+
+test('failed unlink keeps the old identity and pending upload, successful unlink and legacy logout use the right endpoints', async () => {
+  let offline = true;
+  const routes = [];
+  const client = createGameClient({ origin, storage: storage(), fetcher: async (url, options) => {
+    routes.push([options.method, new URL(url).pathname]);
+    if (offline) throw new TypeError('offline');
+    return ok({ ok: true });
+  } });
+  client.acceptSession({ ...saved(), rokidBound: true, rokidAccountId: 'old-rokid' });
+  client.savePending({ owner: sessionStamp(client.session()), runId: 'old-run' });
+  await assert.rejects(() => client.logout(), /无法连接/);
+  assert.equal(client.session().user.id, '1');
+  assert.equal(client.pending().runId, 'old-run');
+  offline = false;
+  await client.logout();
+  assert.equal(client.session(), null);
+  assert.equal(client.pending(), null);
+  client.acceptSession(saved('2'));
+  await client.logout();
+  assert.deepEqual(routes, [
+    ['DELETE', '/api/v1/bindings/rokid'], ['DELETE', '/api/v1/bindings/rokid'], ['POST', '/api/v1/auth/logout'],
+  ]);
+});
+
+test('queued whole-run score retries exact run and payload after a lost response', async () => {
+  let time = Date.parse('2026-12-08');
+  const requests = [];
+  let fail = true;
+  const client = createGameClient({ origin, storage: storage(), clock: () => time, fetcher: async (url, options) => {
+    requests.push({ url, token: options.headers.Authorization, body: JSON.parse(options.body) });
+    if (url.endsWith('/runs')) return ok({ runId: 'run-1' });
+    if (fail) { fail = false; throw new Error('connection lost'); }
+    return ok({ runId: 'run-1', score: 42, bestScore: 42, rank: 1 });
+  } });
+  client.acceptSession(saved());
+  const scores = createScoreSession(client, () => time);
+  assert.equal(await scores.begin({ points: 0, attempted: 0 }), true);
+  time += 14000;
+  await assert.rejects(() => scores.finish({ points: 42, attempted: 37, cleared: 36, bossCleared: 3, maxCombo: 36, perfects: 33 }));
+  const pending = client.pending();
+  assert.equal(pending.runId, 'run-1');
+  assert.deepEqual(pending.result, { score: 42, attempted: 37, cleared: 36, bossCleared: 3, maxCombo: 36, perfects: 33, durationMs: 14000 });
+  assert.equal(scores.active(), null);
+  time += 80000;
+  await client.flushPending();
+  assert.deepEqual(requests[1], requests[2]);
+  assert.equal(client.pending(), null);
+});
+
+test('a different account cannot upload a previous account queued score or active run', async () => {
+  let requests = 0;
+  const client = createGameClient({ origin, storage: storage(), fetcher: async () => { requests++; return ok({ runId: 'run-old' }); } });
+  client.acceptSession(saved());
+  const scores = createScoreSession(client);
+  await scores.begin({ points: 0, attempted: 0 });
+  client.savePending({ owner: sessionStamp(client.session()), runId: 'run-old', result: { score: 1 } });
+  client.acceptSession(saved('2', 'token-2'));
+  assert.equal(client.pending(), null);
+  assert.equal(scores.active(), null);
+  assert.equal(await client.flushPending(), null);
+  assert.equal(await scores.finish({ points: 1, attempted: 1 }), null);
+  assert.equal(requests, 1);
+});
+
+test('restored local score cannot create a new cloud attempt', async () => {
+  const client = createGameClient({ origin, storage: storage(), fetcher: async () => { throw new Error('must not fetch'); } });
+  client.acceptSession(saved());
+  const scores = createScoreSession(client);
+  assert.equal(await scores.begin({ points: 12, attempted: 12 }), false);
+});
+
+test('late unauthorized response from old token cannot clear newly bound identity', async () => {
+  let respond;
+  const client = createGameClient({ origin, storage: storage(), fetcher: () => new Promise(resolve => { respond = resolve; }) });
+  client.acceptSession(saved());
+  const request = client.request('/me', { token: 'token-1' });
+  client.acceptSession(saved('2', 'token-2'));
+  respond({ ok: false, status: 401, json: async () => ({ error: { message: 'expired' } }) });
+  await assert.rejects(() => request);
+  assert.equal(client.session().user.id, '2');
+});
+
+test('camera tracks stop after detection failure and cancellation', async () => {
+  let stops = 0;
+  const track = { stop: () => { stops++; } };
+  const navigatorObject = { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getVideoTracks: () => [track] }) } };
+  class Capture { async takePhoto() { return new Blob(['image']); } }
+  class Detector { async detect() { return []; } }
+  await assert.rejects(() => scanBindingCode({ navigatorObject, Capture, Detector }), /对准/);
+  assert.ok(stops >= 1);
+  stops = 0;
+  const controller = new AbortController();
+  class CancelledCapture { async takePhoto() { controller.abort(); return new Blob(['image']); } }
+  await assert.rejects(() => scanBindingCode({ navigatorObject, Capture: CancelledCapture, Detector, signal: controller.signal }), /取消/);
+  assert.ok(stops >= 1);
+});
+
+test('live binding scan skips unknown and ambiguous codes, releases each frame, and leaves the mic off', async () => {
+  const valid = `${origin}/bind?ticket=${ticket}`;
+  const secondValid = `${origin}/bind?ticket=${'y'.repeat(43)}`;
+  const unrelated = 'https://unrelated.example.test/hello';
+  const outcomes = [[unrelated], [valid, secondValid], [unrelated, valid, valid]];
+  const closed = [];
+  const constraints = [];
+  let captures = 0;
+  let stops = 0;
+  const track = { stop() { stops++; } };
+  const navigatorObject = { mediaDevices: { async getUserMedia(options) {
+    constraints.push(options);
+    return { getTracks: () => [track], getVideoTracks: () => [track] };
+  } } };
+  class Capture {
+    constructor(videoTrack) { assert.equal(videoTrack, track); }
+    async grabFrame() {
+      const index = captures++;
+      return { index, close() { closed.push(index); } };
+    }
+    async takePhoto() { assert.fail('live scanning should not take a photo on this runtime'); }
+  }
+  class Detector {
+    constructor(options) { assert.deepEqual(options, { formats: ['qr_code'] }); }
+    async detect(frame) { return outcomes[frame.index].map(rawValue => ({ rawValue })); }
+  }
+  const selected = await scanBindingCode({ navigatorObject, Capture, Detector, accept(value) {
+    try { return Boolean(bindingTicket(value, origin)); } catch { return false; }
+  } });
+  assert.equal(selected, valid);
+  assert.equal(captures, 3);
+  assert.deepEqual(closed, [0, 1, 2]);
+  assert.equal(stops, 1);
+  assert.deepEqual(constraints, [{ video: true, audio: false }]);
+});
+
+test('aborting in an in-flight live frame releases it and ignores its eventual result', async () => {
+  const controller = new AbortController();
+  let stops = 0;
+  let closed = 0;
+  let resolveDetection;
+  let started;
+  const detecting = new Promise(resolve => { started = resolve; });
+  const track = { stop() { stops++; } };
+  const navigatorObject = { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getVideoTracks: () => [track] }) } };
+  class Capture { async grabFrame() { return { close() { closed++; } }; } }
+  class Detector {
+    detect() {
+      started();
+      return new Promise(resolve => { resolveDetection = resolve; });
+    }
+  }
+  const scan = scanBindingCode({ signal: controller.signal, navigatorObject, Capture, Detector, accept() {
+    assert.fail('the cancelled frame must not be accepted');
+  } });
+  await detecting;
+  controller.abort();
+  assert.equal(stops, 1);
+  resolveDetection([{ rawValue: `${origin}/bind?ticket=${ticket}` }]);
+  await assert.rejects(scan, /取消/);
+  assert.equal(closed, 1);
+  assert.equal(stops, 1);
+});
+
+test('older capture runtimes do not open a system photo preview during automatic QR scanning', async () => {
+  const valid = `${origin}/bind?ticket=${ticket}`;
+  const settings = [];
+  let stops = 0;
+  const track = { stop() { stops++; } };
+  const navigatorObject = { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [track], getVideoTracks: () => [track] }) } };
+  class Capture { async takePhoto(options) { settings.push(options); return new Blob(['image']); } }
+  class Detector { async detect() { return [{ rawValue: valid }]; } }
+  assert.equal(await scanBindingCode({ navigatorObject, Capture, Detector, accept: value => value === valid }), valid);
+  assert.deepEqual(settings, [{ quality: 'high', mode: 'wide', enableSystemPreview: false }]);
+  assert.equal(stops, 1);
+});
+
+test('an endless run keeps its complete score snapshot and elapsed time beyond a week until final submission', async () => {
+  let time = Date.parse('2026-12-08');
+  const requests = [];
+  const client = createGameClient({ origin, storage: storage(), clock: () => time, fetcher: async (url, options) => {
+    requests.push({ path: new URL(url).pathname, body: JSON.parse(options.body) });
+    return ok(url.endsWith('/runs') ? { runId: 'endless-run' } : { runId: 'endless-run', rank: null });
+  } });
+  client.acceptSession(saved());
+  const scores = createScoreSession(client, () => time);
+  await scores.begin({ points: 0, attempted: 0 });
+  time += 8 * 86400000;
+  assert.equal(scores.active().runId, 'endless-run'); assert.equal(requests.length, 1);
+  const scoring = { points: 478, attempted: 420, cleared: 418, bossCleared: 30, maxCombo: 300, perfects: 250 };
+  const finish = scores.finish(scoring);
+  scoring.points = 0; scoring.attempted = 0;
+  await finish;
+  assert.deepEqual(requests[1].body, { score: 478, attempted: 420, cleared: 418, bossCleared: 30, maxCombo: 300, perfects: 250,
+    durationMs: 8 * 86400000 });
+  assert.equal(await scores.finish({ points: 900, attempted: 900 }), null);
+  assert.equal(requests.length, 2);
+});

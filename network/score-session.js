@@ -1,7 +1,7 @@
 import { GAME_ID } from './config.js';
 import { sessionStamp } from './client.js';
 
-// V1 submits a newly started fixed sprint; campaign checkpoints stay local.
+// Submit the complete newly started sprint once it ends; campaign stays local.
 // Existing local checkpoints are never imported into a new cloud attempt.
 export function createScoreSession(client, clock = () => Date.now()) {
   let active = null;
@@ -28,7 +28,7 @@ export function createScoreSession(client, clock = () => Date.now()) {
       active = null;
       if (!run || scoring.attempted < 1) return null;
       const result = {
-        score: scoring.points, attempted: scoring.attempted, cleared: scoring.cleared,
+        score: scoring.points, attempted: scoring.attempted, cleared: scoring.cleared, bossCleared: scoring.bossCleared ?? 0,
         maxCombo: scoring.maxCombo, perfects: scoring.perfects,
         durationMs: Math.max(1, Math.floor(clock() - run.startedAt)),
       };

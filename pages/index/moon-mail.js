@@ -1,6 +1,6 @@
-const BRIGHT = '#d3ffb3';
-const LINE = '#70c976';
-const DIM = '#296a3e';
+const BRIGHT = '#ffffff';
+const LINE = '#b8b8b8';
+const DIM = '#666666';
 const STAMP_X = 191;
 const MAIL_SPEED = 224;
 
@@ -168,7 +168,7 @@ function drawCalendarDay(ctx, x, y, day) {
 
 function drawCalendar(ctx, day, border) {
   polygon(ctx, DIM, 123, 16, 218, 16, 218, 61, 205, 74, 123, 74);
-  polygon(ctx, '#061309', 123, 11, 215, 11, 215, 60, 202, 69, 123, 69);
+  polygon(ctx, '#080808', 123, 11, 215, 11, 215, 60, 202, 69, 123, 69);
   polygon(ctx, LINE, 125, 12, 214, 12, 214, 25, 125, 25);
   fillBox(ctx, DIM, 126, 22, 87, 4);
   stroke(ctx, border, 3, 123, 11, 215, 11, 215, 60, 202, 69, 123, 69, 123, 11);

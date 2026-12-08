@@ -1,6 +1,6 @@
-const BRIGHT = '#d3ffb3';
-const LINE = '#70c976';
-const DIM = '#296a3e';
+const BRIGHT = '#ffffff';
+const LINE = '#b8b8b8';
+const DIM = '#666666';
 const MID_X = 172;
 
 function line(ctx, color, width, ...points) {

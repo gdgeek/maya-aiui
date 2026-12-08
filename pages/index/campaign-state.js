@@ -72,3 +72,4 @@ export function roundProfile(run, chapter, roundIndex, isBoss) {
   const duration = floor + headroom * 0.94 ** cleared;
   return { duration: Math.round(duration), tier, difficulty: tier / 2 };
 }
+

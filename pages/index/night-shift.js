@@ -1,6 +1,6 @@
-const BRIGHT = '#d3ffb3';
-const LINE = '#70c976';
-const DIM = '#296a3e';
+const BRIGHT = '#ffffff';
+const LINE = '#b8b8b8';
+const DIM = '#666666';
 
 function polyline(ctx, color, width, ...points) {
   ctx.strokeStyle = color;
@@ -55,7 +55,7 @@ function drawReceipt(ctx, progress, ready) {
   ctx.quadraticCurveTo(center, bottom, left, 63);
   ctx.quadraticCurveTo(left - 16, 43, left, 20);
   ctx.closePath();
-  ctx.fillStyle = '#061309';
+  ctx.fillStyle = '#080808';
   ctx.fill();
   ctx.strokeStyle = edge;
   ctx.lineWidth = ready ? 4 : 3;
@@ -180,7 +180,7 @@ function clockPeriod(progress, phaseStarts) {
 function drawWeather(ctx, night) {
   polygon(ctx, DIM, 43, 20, 99, 20, 104, 25, 104, 59, 99, 65, 43, 65,
     38, 59, 38, 25);
-  polygon(ctx, '#061309', 44, 23, 98, 23, 101, 27, 101, 58, 97, 62,
+  polygon(ctx, '#080808', 44, 23, 98, 23, 101, 27, 101, 58, 97, 62,
     45, 62, 41, 58, 41, 27);
   if (night) {
     ctx.beginPath();

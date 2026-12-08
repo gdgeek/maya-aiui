@@ -1,7 +1,7 @@
-export const bright = '#d3ffb3';
-export const middle = '#70c976';
-export const quiet = '#296a3e';
-const fill = '#153522';
+export const bright = '#ffffff';
+export const middle = '#b8b8b8';
+export const quiet = '#666666';
+const fill = '#222222';
 
 // Each prop is a silhouette, followed by its interior strokes in a 24 px square.
 const props = {

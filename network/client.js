@@ -162,7 +162,13 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     pending() {
       const saved = read(PENDING_KEY);
       if (!saved || saved.owner !== sessionStamp(storedSession())) { remove(PENDING_KEY); return null; }
-      return saved.owner === sessionStamp(session()) ? saved : null;
+      if (saved.owner !== sessionStamp(session())) return null;
+      // Older queues did not count bosses separately. Preserve their known
+      // clears without inventing a boss bonus; new-rule payloads stay exact.
+      const result = saved.result;
+      return result && Number.isSafeInteger(result.score) && result.score >= 0 &&
+        Number.isSafeInteger(result.cleared) && result.cleared >= 0 && result.bossCleared === undefined
+        ? { ...saved, result: { ...result, score: result.cleared, bossCleared: 0 } } : saved;
     },
     savePending(value) { write(PENDING_KEY, value); },
     clearPending() { remove(PENDING_KEY); },

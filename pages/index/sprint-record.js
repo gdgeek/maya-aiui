@@ -65,7 +65,7 @@ function splitGain(splits, index) {
   return isPoints(points) && isPoints(before) && points >= before ? points - before : null;
 }
 
-export function pickSprintFocus(record, splits) {
+export function pickSprintFocus(record, splits, comparableRounds = Infinity) {
   if (!validSplits(splits)) return null;
   const benchmark = Array.isArray(record?.splits) ? record.splits : [];
   let firstMiss = null;
@@ -77,7 +77,9 @@ export function pickSprintFocus(record, splits) {
     const missed = gained === 0;
     if (missed && !firstMiss) firstMiss = { index, points: null, missed };
 
-    const target = splitGain(benchmark, index);
+    // Only the opening stage has the same games in every run. Later stages can
+    // still report this run's misses, but must not compare unrelated games.
+    const target = index < comparableRounds ? splitGain(benchmark, index) : null;
     if (target === null || gained >= target) continue;
     const points = target - gained;
     if (missed) {

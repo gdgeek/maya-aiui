@@ -1,0 +1,8 @@
+.aix/
+node_modules/
+dist/
+*.aix
+*.log
+.env
+.env.*
+.DS_Store

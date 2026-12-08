@@ -1,17 +1,19 @@
 <script setup>
 import { chapters } from './catalog.js';
-import { getBlock, getChapter, advanceCheckpoint, retryCheckpoint, restoreCampaign, roundProfile } from './campaign-state.js';
+import { getBlock, getChapter, advanceCheckpoint, retryCheckpoint, restoreCampaign, roundProfile, START_LIVES } from './campaign-state.js';
 import { drawProp } from './catalog-art.js';
 import { roundRandom } from './round-order.js';
 import { freshScore, restoreScore, scoreWin, scoreLoss } from './score-run.js';
 import { sprint } from './sprint.js';
-import { getSprintBlock, sprintBlockProfile, sprintBlockVariant } from './sprint-course.js';
+import { getSprintBlock, sprintBlockProfile, sprintBlockVariant, sprintBlockProgress } from './sprint-course.js';
 import { paceDelta, pickSprintFocus, readSprintRecord, recordSprint } from './sprint-record.js';
 import { switchScan } from './switch-scan.js';
 import { gameClient, sessionStamp } from '../../network/client.js';
 import { getRokidCredentials } from '../../network/rokid-account.js';
 import { createScoreSession } from '../../network/score-session.js';
 import { createMusicPlayer, musicTrackForState } from './music.js';
+import { createAnnouncer } from './announcer.js';
+import { startupWeeklyFeedback, resultWeeklyFeedback } from './weekly-feedback.js';
 
 const canvasWidth = 344;
 const canvasHeight = 91;
@@ -23,12 +25,12 @@ const firstCueTime = 520;
 const resultTime = 650;
 const failureTime = 1250;
 const celebrationTime = 1550;
-const foreground = '#d3ffb3';
-const mid = '#70c976';
-const dim = '#296a3e';
-const panelFill = '#10281a';
-const bestKey = 'leqi-score-best-v2';
-const sprintBestKey = `leqi-${sprint.id}-endless-best`;
+const foreground = '#ffffff';
+const mid = '#b8b8b8';
+const dim = '#666666';
+const panelFill = '#181818';
+const bestKey = 'leqi-score-best-cleared-boss-v1';
+const sprintBestKey = `leqi-${sprint.id}-endless-best-cleared-boss-v1`;
 const checkpointKey = 'leqi-campaign-v2';
 const sprintRecordRoute = { endless: true };
 const toneAssets = {
@@ -82,12 +84,25 @@ function focusLabel(focus, game) {
   return `${game.title} · 少拿 ${focus.points} 分`;
 }
 
+function lifeHearts(lives, capacity) {
+  const remaining = Math.max(0, Math.min(capacity, Math.floor(Number(lives) || 0)));
+  return Array.from({ length: capacity }, (_, index) =>
+    index < remaining ? '/assets/heart-full.svg' : '/assets/heart-empty.svg');
+}
+
 function readCheckpoint() {
   try {
     const raw = JSON.parse(localStorage.getItem(checkpointKey));
     const position = restoreCampaign(raw, chapters);
-    const restored = restoreScore(raw?.scoring);
-    const scoring = restored.points === position.score ? restored : freshScore();
+    // Older checkpoints stored weighted points. Their cleared count is the
+    // proven base score. Boss counts were not saved, so migration adds no
+    // unproven boss bonus. New checkpoints must match strictly.
+    const legacy = raw?.scoreRule === undefined && raw?.scoring?.points === position.score
+      && Number.isSafeInteger(raw?.scoring?.points) && raw.scoring.points >= raw.scoring.cleared;
+    const storedScore = legacy ? { ...raw.scoring, points: raw.scoring.cleared, bossCleared: 0 } : raw?.scoring;
+    const restored = restoreScore(storedScore);
+    const supported = legacy || raw?.scoreRule === 'cleared-boss-v1';
+    const scoring = supported && (legacy || restored.points === position.score) ? restored : freshScore();
     return { ...position, score: scoring.points, scoring };
   } catch {
     return { ...restoreCampaign(null, chapters), scoring: freshScore() };
@@ -275,6 +290,7 @@ export default {
     prompt: '冲分短局',
     left: '',
     right: '',
+    hearts: ['/assets/heart-full.svg', '/assets/heart-full.svg', '/assets/heart-full.svg'],
     pose: 'avatar-portrait',
     action: '单击开局',
     showBinding: false,
@@ -294,19 +310,33 @@ export default {
     this.best = readBest(bestKey);
     this.sprintRecord = loadSprintRecord();
     this.phase = 'ready';
+    this.unloaded = false;
     this.frame = null;
     this.sounds = {};
     this.music = createMusicPlayer();
+    this.announcer = createAnnouncer({ onSpeakingChange: speaking => this.music.setSpeaking?.(speaking) });
     this.scores = createScoreSession(gameClient);
     this.ownerStamp = sessionStamp(gameClient.session());
     this.rokidRecovery = null;
     this.cloudMessage = '';
+    this.weeklyIntroOwner = '';
+    this.weeklyIntroDone = false;
+    this.weeklyIntroLabel = '';
+    this.weeklyRequest = null;
+    this.weeklyOutcome = null;
+    this.weeklyOutcomeOwner = '';
+    this.weeklyOutcomeAnnounced = false;
   },
 
   onShow() {
     this.visible = true;
     const owner = sessionStamp(gameClient.session());
     if (owner !== this.ownerStamp) {
+      this.cancelWeeklyWelcome();
+      this.announcer.cancel();
+      this.weeklyIntroDone = false;
+      this.weeklyIntroLabel = '';
+      this.weeklyOutcome = null;
       this.ownerStamp = owner;
       this.scores.reset();
       this.sprintRecord = loadSprintRecord();
@@ -332,6 +362,8 @@ export default {
       this.paint(now());
       this.queueFrame();
     }
+    if (this.phase === 'ready') this.loadWeeklyWelcome();
+    else this.announceWeeklyResult();
   },
 
   onReady() {
@@ -344,6 +376,8 @@ export default {
 
   onHide() {
     this.visible = false;
+    this.cancelWeeklyWelcome();
+    this.announcer.cancel();
     this.cancelRokidRecovery();
     this.hiddenAt = now();
     this.keyHeld = false;
@@ -353,6 +387,14 @@ export default {
   },
 
   onUnload() {
+    this.unloaded = true;
+    if (this.mode === 'sprint' && this.scoring?.attempted > 0 && this.scores.active()) {
+      // A normal page exit ends the run; hiding it only pauses. Persist the
+      // exact completed-round snapshot before attempting the network request.
+      this.scores.finish({ ...this.scoring }).catch(() => {});
+    }
+    this.cancelWeeklyWelcome();
+    this.announcer.destroy();
     this.cancelRokidRecovery();
     this.stopFrame();
     this.music.destroy();
@@ -410,6 +452,57 @@ export default {
     this.rokidRecovery = null;
   },
 
+  cancelWeeklyWelcome() {
+    this.weeklyRequest?.abort();
+    this.weeklyRequest = null;
+  },
+
+  async loadWeeklyWelcome() {
+    const current = gameClient.session();
+    if (!this.visible || this.phase !== 'ready' || this.entering || !current?.rokidBound
+      || !gameClient.configured() || typeof gameClient.leaderboard !== 'function') return;
+    const owner = sessionStamp(current);
+    if (owner === this.weeklyIntroOwner && (this.weeklyIntroDone || this.weeklyRequest)) return;
+    this.cancelWeeklyWelcome();
+    if (owner !== this.weeklyIntroOwner) {
+      this.weeklyIntroOwner = owner;
+      this.weeklyIntroDone = false;
+      this.weeklyIntroLabel = '';
+    }
+    const controller = new AbortController();
+    this.weeklyRequest = controller;
+    const currentRequest = () => this.weeklyRequest === controller && !controller.signal.aborted
+      && this.visible && this.phase === 'ready' && !this.entering && sessionStamp(gameClient.session()) === owner;
+    try {
+      const board = await gameClient.leaderboard('week', controller.signal);
+      if (!currentRequest()) return;
+      const feedback = startupWeeklyFeedback(board);
+      this.weeklyIntroDone = true;
+      if (!feedback) return;
+      this.weeklyIntroLabel = feedback.label;
+      this.setData({ right: feedback.label });
+      this.announcer.say(feedback.text);
+    } catch {
+      if (currentRequest()) {
+        this.weeklyIntroDone = true;
+        this.weeklyIntroLabel = '周榜暂不可用';
+        this.setData({ right: this.weeklyIntroLabel });
+      }
+    } finally {
+      if (this.weeklyRequest === controller) this.weeklyRequest = null;
+    }
+  },
+
+  announceWeeklyResult() {
+    if (!this.visible || this.phase !== 'sprintResult' || this.entering || this.weeklyOutcomeAnnounced
+      || !gameClient.session()?.rokidBound || this.weeklyOutcomeOwner !== sessionStamp(gameClient.session())) return;
+    const feedback = resultWeeklyFeedback(this.weeklyOutcome);
+    if (!feedback) return;
+    this.weeklyOutcomeAnnounced = true;
+    this.setData({ prompt: feedback.label });
+    this.announcer.say(feedback.text);
+  },
+
   accountAccessBlocked() {
     return Boolean(this.rokidRecovery || (gameClient.storedSession()?.rokidBound && !gameClient.session()));
   },
@@ -462,12 +555,15 @@ export default {
       showBinding, homeIndex: 0, accountAvailable: !checking, pose: 'avatar-portrait',
       title: '码鸭制造',
       prompt: campaign ? '战役' : showBinding ? '冲分短局 · 单击选亮框' : '冲分短局',
-      left: campaign ? `${chapters.length} 个大关` : `每轮 ${sprint.rounds.length} 关 · ${sprint.lives} 命`,
+      left: campaign ? `${chapters.length} 个大关` : '小关 +1 · Boss +3',
+      hearts: lifeHearts(campaign ? this.checkpoint.lives : sprint.lives, campaign ? START_LIVES : sprint.lives),
       right: campaign ? `第 ${this.checkpoint.loop} 周目`
-        : !checking && this.sprintRecord.points ? `纪录 ${this.sprintRecord.points}` : '过大关继续',
+        : bound && this.weeklyIntroOwner === sessionStamp(gameClient.session()) && this.weeklyIntroLabel
+          ? this.weeklyIntroLabel : !checking && this.sprintRecord.points ? `纪录 ${this.sprintRecord.points}` : '过关继续',
     });
     this.paint(time);
     this.queueFrame();
+    this.loadWeeklyWelcome();
   },
 
   pressAction() {
@@ -483,6 +579,11 @@ export default {
 
   async startSprint(time) {
     if (this.entering) return;
+    this.cancelWeeklyWelcome();
+    this.announcer.cancel();
+    this.weeklyOutcome = null;
+    this.weeklyOutcomeOwner = '';
+    this.weeklyOutcomeAnnounced = false;
     this.entering = true;
     const current = this.rokidRecovery ? null : gameClient.session();
     this.cancelRokidRecovery();
@@ -493,7 +594,7 @@ export default {
       if (current) {
         this.setData({ prompt: '正在连接计分服务…', accountAvailable: false });
         const started = await this.scores.begin(freshScore());
-        this.cloudMessage = started ? '首轮计入排行榜' : '本局仅保存本地';
+        this.cloudMessage = started ? '本局计入排行榜' : '本局仅保存本地';
       } else this.cloudMessage = '未绑定 · 本地分';
     } catch { this.cloudMessage = '离线 · 本地分'; }
     finally { this.entering = false; }
@@ -506,11 +607,13 @@ export default {
     this.ownerStamp = currentOwner;
     this.sprintUserId = owner && owner === currentOwner ? current.user.id : null;
     this.sprintRecord = loadSprintRecord(this.sprintUserId);
+    let seed = Math.floor(Math.random() * 0x100000000);
+    if (seed === this.sprintSeed) seed = (seed + 1) >>> 0;
+    this.sprintSeed = seed;
     time = now();
     this.mode = 'sprint';
     this.lives = sprint.lives;
     this.scoring = freshScore();
-    this.rankedScoring = freshScore();
     this.sprintSplits = [];
     this.sprintDelta = null;
     this.setData({ action: '', showBinding: false, accountAvailable: false });
@@ -520,7 +623,7 @@ export default {
 
   enterSprintBlock(index, time) {
     this.sprintBlockIndex = index;
-    this.chapter = getSprintBlock(index);
+    this.chapter = getSprintBlock(index, this.sprintSeed);
     this.order = this.chapter.rounds;
     this.roundIndex = 0;
     console.log(`[signal] sprint block ${index + 1} ${this.lives} ${this.scoring.points}`);
@@ -580,6 +683,7 @@ export default {
       prompt: scene.line,
       left: '▶ 动画 · 无需操作',
       right: scene.badge || '',
+      hearts: lifeHearts(this.lives, this.mode === 'sprint' ? sprint.lives : START_LIVES),
       pose: scene.id === 'push' ? 'avatar-run' : 'avatar-portrait',
     });
     this.playTone('start');
@@ -593,7 +697,7 @@ export default {
     const short = this.mode === 'sprint';
     const profile = short ? sprintBlockProfile(this.sprintBlockIndex, this.roundIndex, this.game, this.isBoss)
       : roundProfile(this.run, this.chapter, this.roundIndex, this.isBoss);
-    const variant = short ? sprintBlockVariant(this.sprintBlockIndex) : `${this.run.seed}:${this.run.loop}`;
+    const variant = short ? sprintBlockVariant(this.sprintBlockIndex, this.sprintSeed) : `${this.run.seed}:${this.run.loop}`;
     this.roundState = this.game.create(roundRandom(this.game.id, variant), profile);
     Object.assign(this.roundState, profile);
     this.duration = profile.duration;
@@ -632,11 +736,13 @@ export default {
   updateHud(title, prompt, pose) {
     const chain = this.scoring.combo > 1 ? ` · ${this.scoring.combo} 连中` : '';
     if (this.mode === 'sprint') {
-      const progress = this.isBoss ? '大关' : `${this.roundIndex + 1}/${this.order.length}`;
+      const progress = this.isBoss ? '验收' : `${this.roundIndex + 1}/${this.order.length - 1}`;
+      const { lap, stage } = sprintBlockProgress(this.sprintBlockIndex);
       const label = paceLabel(this.sprintDelta);
       this.setData({
         title, prompt, pose,
-        left: `${this.sprintBlockIndex + 1}轮 · ${progress} · ${this.lives}命 · ${this.roundState.tier + 1}档`,
+        left: `${lap}轮${stage}关 · ${progress} · ${this.roundState.tier + 1}档`,
+        hearts: lifeHearts(this.lives, sprint.lives),
         right: `${this.scoring.points} 分${label ? ` · ${label}` : chain}`,
       });
       return;
@@ -646,7 +752,8 @@ export default {
     this.setData({
       title,
       prompt,
-      left: `${this.chapter.focus} · ${this.lives} 命`,
+      left: this.chapter.focus,
+      hearts: lifeHearts(this.lives, START_LIVES),
       right: meter,
       pose,
     });
@@ -659,15 +766,14 @@ export default {
     if (!hit) this.failureHint = this.game.retryHint?.(this.roundState) || this.instruction;
     let title = this.isBoss ? '大关未过' : '翻车！';
     let gained = 0;
-    const legacyPerfect = hit && !this.isBoss && Boolean(this.game.perfect?.(this.finalProgress, this.roundState));
     if (hit) {
-      const perfect = this.mode === 'sprint' && !this.isBoss && this.game.mastery
-        ? Boolean(this.game.mastery(this.finalProgress, this.roundState)) : legacyPerfect;
+      const perfect = !this.isBoss && (this.mode === 'sprint' && this.game.mastery
+        ? Boolean(this.game.mastery(this.finalProgress, this.roundState))
+        : Boolean(this.game.perfect?.(this.finalProgress, this.roundState)));
       const reward = scoreWin(this.scoring, { boss: this.isBoss, perfect });
       this.scoring = reward.state;
       gained = reward.gained;
-      title = perfect ? `精准 +${gained}` : reward.multiplier > 1
-        ? `+${gained} 分 · ×${reward.multiplier}` : `+${gained} 分`;
+      title = perfect ? `精准 +${gained} 分` : `+${gained} 分`;
       if (this.mode === 'campaign' && this.scoring.points > this.best) {
         this.best = this.scoring.points;
         try {
@@ -681,10 +787,6 @@ export default {
       this.scoring = scoreLoss(this.scoring);
     }
     if (this.mode === 'sprint') {
-      if (this.sprintBlockIndex === 0 && this.scores.active()) {
-        this.rankedScoring = hit ? scoreWin(this.rankedScoring, { boss: this.isBoss, perfect: legacyPerfect }).state
-          : scoreLoss(this.rankedScoring);
-      }
       this.sprintSplits.push(this.scoring.points);
       this.sprintDelta = paceDelta(this.sprintRecord, this.sprintSplits.length - 1, this.scoring.points);
     }
@@ -706,7 +808,7 @@ export default {
   },
 
   saveCheckpoint(value, scoring = this.scoring) {
-    this.checkpoint = { ...value, score: scoring.points, scoring };
+    this.checkpoint = { ...value, score: scoring.points, scoring, scoreRule: 'cleared-boss-v1' };
     try {
       localStorage.setItem(checkpointKey, JSON.stringify(this.checkpoint));
     } catch {
@@ -715,7 +817,6 @@ export default {
   },
 
   endBlock(time) {
-    if (this.mode === 'sprint' && this.sprintBlockIndex === 0) this.submitSprintOpening();
     if (this.isBoss && this.hit) {
       if (this.mode === 'campaign') {
         const next = advanceCheckpoint(this.run, chapters, this.scoring.points, this.lives);
@@ -743,27 +844,35 @@ export default {
     this.phase = 'celebrate';
     this.phaseAt = time;
     this.syncMusic();
+    const progress = this.mode === 'sprint' ? sprintBlockProgress(this.sprintBlockIndex) : null;
     this.setData({
-      title: this.mode === 'sprint' ? `第 ${this.sprintBlockIndex + 1} 轮通关 · 提速！` : `${this.chapter.title}通关！`,
+      title: this.mode === 'sprint'
+        ? `${progress.lap}轮${progress.stage}关通关 · ${progress.maxSpeed ? '最高档提速！' : '提速！'}`
+        : `${this.chapter.title}通关！`,
       prompt: this.game.winLine,
       left: '▶ 动画 · 无需操作',
       right: `${this.scoring.points} 分`,
+      hearts: lifeHearts(this.lives, this.mode === 'sprint' ? sprint.lives : START_LIVES),
       pose: `avatar-celebrate avatar-${this.chapter.motion}`,
     });
   },
 
-  submitSprintOpening() {
+  submitSprintResult() {
     if (this.scores.active()) {
       const owner = sessionStamp(gameClient.session());
       const serial = this.resultSerial;
-      this.cloudMessage = '正在上传首轮…';
-      this.scores.finish(this.rankedScoring).then(result => {
-        if (owner !== sessionStamp(gameClient.session()) || serial !== this.resultSerial) return;
-        this.cloudMessage = result ? `首轮上榜 #${result.rank}` : '本地分';
+      this.cloudMessage = '正在上传本局…';
+      this.scores.finish(this.scoring).then(result => {
+        if (this.unloaded || owner !== sessionStamp(gameClient.session()) || serial !== this.resultSerial) return;
+        this.weeklyOutcome = result;
+        this.weeklyOutcomeOwner = owner;
+        const ranked = typeof result?.rank === 'number' && Number.isSafeInteger(result.rank) && result.rank > 0;
+        this.cloudMessage = result ? ranked ? `本局上榜 #${result.rank}` : '本局已记录' : '本地分';
         if (this.phase === 'sprintResult') this.setData({ right: this.cloudMessage });
+        this.announceWeeklyResult();
       }).catch(error => {
         const current = sessionStamp(gameClient.session());
-        if ((current && current !== owner) || serial !== this.resultSerial) return;
+        if (this.unloaded || (current && current !== owner) || serial !== this.resultSerial) return;
         this.cloudMessage = error.status === 401 ? '登录失效 · 重新绑定' : '待上传 · 上滑重试';
         if (this.phase === 'sprintResult') this.setData({ right: this.cloudMessage });
       });
@@ -773,8 +882,8 @@ export default {
   showSprintResult(time, outcome) {
     const points = this.scoring.points;
     const previous = this.sprintRecord;
-    const coach = pickSprintFocus(previous, this.sprintSplits);
-    const coachGame = coach ? getSprintBlock(Math.floor(coach.index / sprint.rounds.length))
+    const coach = pickSprintFocus(previous, this.sprintSplits, sprint.rounds.length);
+    const coachGame = coach ? getSprintBlock(Math.floor(coach.index / sprint.rounds.length), this.sprintSeed)
       .rounds[coach.index % sprint.rounds.length] : null;
     const next = recordSprint(previous, this.sprintSplits, sprintRecordRoute);
     this.sprintRecord = next.record;
@@ -793,15 +902,18 @@ export default {
     }
     this.phase = 'sprintResult';
     this.phaseAt = time;
+    this.submitSprintResult();
     this.syncMusic();
     this.setData({
       action: '单击再来一局', pose: outcome === 'clear' ? 'avatar-win' : 'avatar-lose',
       accountAvailable: !this.accountAccessBlocked(), title: `${points} 分 · ${status}`,
       prompt: coach ? focusLabel(coach, coachGame) : `最长 ${this.scoring.maxCombo} 连中`,
       left: comparison,
+      hearts: lifeHearts(this.lives, sprint.lives),
       right: this.sprintUserId ? this.cloudMessage : `纪录 ${this.sprintRecord.points}`,
     });
     console.log(`[signal] sprint ended ${points} ${outcome}`);
+    this.announceWeeklyResult();
     this.restoreRokidSession();
   },
 
@@ -822,7 +934,8 @@ export default {
       left: mode === 'defeat' || mode === 'bossFailed'
         ? `本局 ${this.scoring.points} · 最高 ${this.best}`
         : mode === 'campaignClear' ? `本周目 ${this.scoring.points} 分`
-          : `${this.checkpoint.lives} 命 · ${this.checkpoint.score} 分`,
+          : `${this.checkpoint.score} 分`,
+      hearts: lifeHearts(mode === 'defeat' || mode === 'bossFailed' ? this.lives : this.checkpoint.lives, START_LIVES),
     });
     console.log(`[signal] ended ${mode}`);
   },
@@ -931,8 +1044,11 @@ export default {
 <page>
   <view class="stage" style="{{ topInset }}">
     <view class="hud" style="{{ hudSize }}">
-      <text>{{ left }}</text>
-      <text>{{ right }}</text>
+      <text class="hud-status">{{ left }}</text>
+      <view class="hud-lives">
+        <image ink:for="{{ hearts }}" ink:key="index" class="heart" src="{{ item }}" mode="aspectFit"></image>
+      </view>
+      <text class="hud-score">{{ right }}</text>
     </view>
     <text class="title">{{ title }}</text>
     <text class="prompt">{{ prompt }}</text>
@@ -940,7 +1056,7 @@ export default {
       <canvas id="repair-board" width="344" height="91" class="board" style="{{ boardSize }}"></canvas>
       <text class="action-label {{showBinding ? 'offline-label' : ''}} {{homeIndex == 1 && showBinding ? 'action-dim' : ''}} {{action ? '' : 'layer-hidden'}}" bindtap="pressAction">{{ action }}</text>
       <text class="action-label binding-label {{homeIndex == 0 ? 'action-dim' : ''}} {{showBinding ? '' : 'layer-hidden'}}" bindtap="openAccount">扫码绑定微信</text>
-      <image class="avatar {{pose}}" src="/assets/maya-polished.png" mode="aspectFit"></image>
+      <image class="avatar {{pose}}" src="/assets/maya-monochrome.svg" mode="aspectFit"></image>
     </view>
   </view>
 </page>
@@ -950,7 +1066,7 @@ export default {
   display: flex;
   flex-direction: column;
   align-items: center;
-  color: #d3ffb3;
+  color: #ffffff;
   background-color: #000000;
 }
 
@@ -960,10 +1076,15 @@ export default {
   justify-content: space-between;
   height: 15px;
   font-size: 13px;
-  color: #a7e89d;
+  color: #cccccc;
 }
 
 .hud text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.hud .hud-status { flex: 1; min-width: 0; }
+.hud .hud-lives { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; padding: 0 6px; gap: 2px; }
+.heart { width: 13px; height: 13px; flex-shrink: 0; --image-svg-tint: #ffffff; }
+.hud .hud-score { max-width: 48%; flex-shrink: 0; text-align: right; }
 
 .title {
   font-size: 22px;
@@ -999,7 +1120,7 @@ export default {
 }
 
 .action-dim {
-  color: #a7e89d;
+  color: #cccccc;
 }
 
 .layer-hidden {
@@ -1007,6 +1128,7 @@ export default {
 }
 
 .avatar {
+  --image-svg-tint: none;
   position: absolute;
   left: 10px;
   bottom: 8px;
