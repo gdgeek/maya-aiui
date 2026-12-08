@@ -143,6 +143,15 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
       if (data?.deviceBound !== true || data.user?.id !== current.user.id || data.user?.phoneVerified !== true) {
         throw new Error('绑定状态无效，请稍后重试');
       }
+      const displayNickname = value => typeof value === 'string' && value.trim()
+        && [...value].length <= 24 && !/[\p{Cc}\p{Cf}]/u.test(value) ? value : null;
+      const nickname = displayNickname(data.user.nickname) || displayNickname(current.user.nickname) || '微信玩家';
+      const phoneMasked = data.user.phoneMasked === null || typeof data.user.phoneMasked === 'string'
+        ? data.user.phoneMasked
+        : current.user.phoneMasked === null || typeof current.user.phoneMasked === 'string' ? current.user.phoneMasked : null;
+      // Refresh display fields without rotating the bearer or calling
+      // acceptSession(), which would discard this owner's queued result.
+      write(SESSION_KEY, { ...current, user: { id: current.user.id, nickname, phoneVerified: true, phoneMasked } });
       confirmedDeviceToken = current.accessToken;
       return session();
     },

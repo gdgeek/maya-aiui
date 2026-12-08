@@ -3,3 +3,9 @@ assets/maya-polished.png
 tests/
 scripts/
 README.md
+examples/
+legal-drafts/
+docs/
+
+CODEX_HANDOFF.md
+handoff-lock.json

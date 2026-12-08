@@ -6,3 +6,13 @@ dist/
 .env
 .env.*
 .DS_Store
+
+**/.aix/
+**/.env
+**/.env.*
+!**/.env.example
+**/project.private.config.json
+private-transfer/
+*私密配置*
+*.pem
+*.key

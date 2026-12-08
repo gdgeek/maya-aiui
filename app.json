@@ -1,5 +1,6 @@
 {
   "agentName": "码鸭制造",
+  "nativeVersion": "1.0.4",
   "inkVersion": ">=0.21.0-rc.20261126072026",
   "pages": ["pages/index/index", "pages/account/index"],
   "permissions": ["CAMERA", "INTERNET"],

@@ -1,3 +1,7 @@
+# Codex 开发接手入口
+
+先读 [CODEX_HANDOFF.md](CODEX_HANDOFF.md)，其中包含两个仓库的克隆方式、代码索引、环境、验证及发布待办。配套平台在相邻 `../leqi-platform/`。保留现有业务规则和未提交修改；私密配置不提交 GitHub。
+
 # 码鸭制造
 
 ## Description

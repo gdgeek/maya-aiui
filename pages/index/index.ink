@@ -109,22 +109,26 @@ function readCheckpoint() {
   }
 }
 
-function displayLayout() {
+function displayLayout(withIdentity = false, action = '') {
   const viewport = typeof window === 'undefined' ? {} : window;
   const viewportWidth = Number(viewport.innerWidth) || 448;
   const viewportHeight = Number(viewport.innerHeight) || 150;
-  const drawingHeight = Math.max(1, viewportHeight - headingHeight - verticalMargins);
+  const reserved = headingHeight + (withIdentity ? 17 : 0);
+  const hudWidth = Math.max(1, Math.min(canvasWidth, viewportWidth - sideMargins));
+  const drawingHeight = Math.max(1, viewportHeight - reserved - verticalMargins);
   const width = Math.max(1, Math.min(
     canvasWidth,
     viewportWidth - sideMargins,
     Math.floor(drawingHeight * canvasWidth / canvasHeight),
   ));
   const height = Math.max(1, Math.round(width * canvasHeight / canvasWidth));
-  const top = Math.max(0, Math.floor((viewportHeight - headingHeight - height) / 2));
+  const top = Math.max(0, Math.floor((viewportHeight - reserved - height) / 2));
   return {
     boardSize: `width:${width}px;height:${height}px;`,
-    hudSize: `width:${width}px;`,
+    hudSize: `width:${hudWidth}px;`,
     topInset: `padding-top:${top}px;`,
+    actionLabelStyle: withIdentity && action
+      ? `font-size:${Math.min(17, Math.max(1, Math.floor(width / 2 / Array.from(action).length)))}px;` : '',
   };
 }
 
@@ -290,6 +294,8 @@ export default {
     prompt: '冲分短局',
     left: '',
     right: '',
+    playerNickname: '',
+    actionLabelStyle: '',
     hearts: ['/assets/heart-full.svg', '/assets/heart-full.svg', '/assets/heart-full.svg'],
     pose: 'avatar-portrait',
     action: '单击开局',
@@ -311,6 +317,12 @@ export default {
     this.sprintRecord = loadSprintRecord();
     this.phase = 'ready';
     this.unloaded = false;
+    this.exitIntent = null;
+    this.exitPending = null;
+    this.exitRequested = false;
+    this.exitRetryTimer = null;
+    this.exitExpiryTimer = null;
+    this.presentationTarget = null;
     this.frame = null;
     this.sounds = {};
     this.music = createMusicPlayer();
@@ -343,7 +355,7 @@ export default {
       this.hiddenAt = undefined;
       if (this.context) this.showHome(now());
     }
-    this.setData(displayLayout());
+    this.syncIdentityHeader(true);
     if (this.hiddenAt !== undefined) {
       const time = now();
       if (this.phase === 'ready') {
@@ -358,6 +370,9 @@ export default {
       if (this.phase === 'ready') {
         this.restoreDeviceSession();
         if (this.deviceRecovery) this.showHome(now());
+      } else if (this.phase === 'sprintResult') {
+        this.restoreDeviceSession();
+        this.refreshResultActions(now(), true);
       }
       this.paint(now());
       this.queueFrame();
@@ -368,7 +383,7 @@ export default {
 
   onReady() {
     this.context = wx.createCanvasContext('repair-board');
-    this.setData(displayLayout());
+    this.syncIdentityHeader(true);
     this.restoreDeviceSession();
     this.showHome(now());
     console.log('[signal] ready');
@@ -388,6 +403,8 @@ export default {
 
   onUnload() {
     this.unloaded = true;
+    this.cancelExitIntent();
+    this.exitPending = null;
     if (this.mode === 'sprint' && this.scoring?.attempted > 0 && this.scores.active()) {
       // A normal page exit ends the run; hiding it only pauses. Persist the
       // exact completed-round snapshot before attempting the network request.
@@ -421,7 +438,9 @@ export default {
   onKeyUp(event) {
     if (event.code === 'Backspace' && this.visible) {
       event.preventDefault();
-      this.exitGame();
+      if (this.phase === 'ready') this.exitGame();
+      else if (this.phase === 'help') this.returnToStart();
+      else this.showHelp(now());
       return;
     }
     if (event.code === 'ArrowUp' && this.data.accountAvailable) { event.preventDefault(); return; }
@@ -431,25 +450,143 @@ export default {
   },
 
   exitGame() {
-    if (!this.visible || this.exitRequested) return;
+    if (!this.visible || this.unloaded || this.phase !== 'ready' || this.exitIntent || this.exitPending) return;
+    const intent = { expiresAt: now() + 2000, attempts: 0, retryReady: false, sawCurrent: false };
+    this.exitIntent = intent;
     this.exitRequested = true;
-    const failed = () => {
-      this.exitRequested = false;
-      if (this.visible) this.setData({ prompt: '退出未完成，请再次返回' });
+    this.exitExpiryTimer = setTimeout(() => {
+      if (this.exitIntent !== intent) return;
+      this.exitExpiryTimer = null;
+      this.failExitIntent(intent);
+    }, 2000);
+    this.requestExit(intent);
+  },
+
+  onTargetChanged(target) {
+    this.presentationTarget = target;
+    if (target === '_current' && this.exitIntent) {
+      this.exitIntent.sawCurrent = true;
+      this.scheduleExitRetry(this.exitIntent);
+    }
+  },
+
+  cancelExitIntent() {
+    this.exitIntent = null;
+    this.exitRequested = false;
+    if (this.exitRetryTimer != null) clearTimeout(this.exitRetryTimer);
+    if (this.exitExpiryTimer != null) clearTimeout(this.exitExpiryTimer);
+    this.exitRetryTimer = null;
+    this.exitExpiryTimer = null;
+  },
+
+  failExitIntent(intent) {
+    if (this.exitIntent !== intent) return;
+    this.cancelExitIntent();
+    if (this.visible && this.phase === 'ready') this.setData({ prompt: '退出未完成，请再次返回' });
+  },
+
+  requestExit(intent) {
+    if (this.exitIntent !== intent || this.exitPending || this.unloaded || this.phase !== 'ready') return;
+    intent.attempts++;
+    intent.retryReady = false;
+    const request = { failed: false, completed: false };
+    this.exitPending = request;
+    const complete = () => {
+      if (request.completed) return;
+      request.completed = true;
+      if (this.exitPending === request) this.exitPending = null;
+      if (this.exitIntent !== intent) return;
+      if (!request.failed) { this.cancelExitIntent(); return; }
+      if (intent.attempts >= 2) { this.failExitIntent(intent); return; }
+      intent.retryReady = true;
+      this.scheduleExitRetry(intent);
     };
     try {
-      wx.exitMiniProgram({ fail: failed });
-    } catch { failed(); }
+      wx.exitMiniProgram({
+        success: () => { if (this.exitIntent === intent) this.cancelExitIntent(); },
+        fail: () => { request.failed = true; },
+        complete,
+      });
+    } catch { request.failed = true; complete(); }
+  },
+
+  canRetryExit(intent) {
+    return this.exitIntent === intent && !this.exitPending && !this.unloaded && this.phase === 'ready'
+      && intent.attempts === 1 && intent.retryReady && intent.sawCurrent
+      && this.presentationTarget === '_current' && now() < intent.expiresAt;
+  },
+
+  scheduleExitRetry(intent) {
+    if (!this.canRetryExit(intent) || this.exitRetryTimer != null) return;
+    // The host may first reject full-screen exit while moving us into a card.
+    // Wait for that request to complete and let the presentation switch settle.
+    this.exitRetryTimer = setTimeout(() => {
+      if (this.exitIntent !== intent) return;
+      this.exitRetryTimer = null;
+      if (this.canRetryExit(intent)) this.requestExit(intent);
+    }, 50);
+  },
+
+  showHelp(time) {
+    if (this.phase === 'ready' || this.phase === 'help') return;
+    this.cancelExitIntent();
+    this.helpReturn = { phase: this.phase, phaseAt: this.phaseAt, openedAt: time, data: { ...this.data } };
+    this.cancelWeeklyWelcome();
+    this.cancelDeviceRecovery();
+    this.announcer.cancel();
+    this.stopFrame();
+    this.phase = 'help';
+    this.phaseAt = time;
+    this.keyHeld = false;
+    this.setData({ title: '操作说明', prompt: '单击作答 · 单击选亮框',
+      left: '帮助', right: '双击回开始页', hearts: [], pose: 'avatar-portrait',
+      action: '单击继续本局', showBinding: false, homeIndex: 0, accountAvailable: false });
+    this.syncIdentityHeader();
+    this.syncMusic();
+    this.paint(time);
+  },
+
+  resumeFromHelp(time) {
+    this.cancelExitIntent();
+    const saved = this.helpReturn;
+    if (!saved) { this.showHome(time); return; }
+    this.helpReturn = null;
+    this.phase = saved.phase;
+    this.phaseAt = saved.phaseAt + Math.max(0, time - saved.openedAt);
+    this.setData(saved.data);
+    this.syncIdentityHeader();
+    this.syncMusic();
+    if (this.phase === 'sprintResult') {
+      if (this.sprintUserId) this.setData({ right: this.cloudMessage });
+      this.restoreDeviceSession();
+      this.refreshResultActions(time, true);
+      this.announceWeeklyResult();
+    }
+    this.paint(time);
+    this.queueFrame();
+  },
+
+  returnToStart() {
+    this.cancelExitIntent();
+    if (this.mode === 'sprint' && this.scoring?.attempted > 0 && this.scores.active()) {
+      this.scores.finish({ ...this.scoring }).catch(() => {});
+    }
+    this.scores.reset();
+    this.resultSerial = (this.resultSerial || 0) + 1;
+    this.cancelDeviceRecovery();
+    this.announcer.cancel();
+    this.showHome(now());
+    this.restoreDeviceSession();
+    if (this.deviceRecovery) this.showHome(now());
   },
 
   playPress(time, chooseHighlight = true) {
     this.music.unlock();
-    if (this.phase === 'ready') {
+    if (this.phase === 'help') this.resumeFromHelp(time);
+    else if (this.phase === 'ready' || this.phase === 'sprintResult') {
       if (chooseHighlight && this.data.showBinding && this.data.homeIndex === 1) this.openAccount();
-      else if (this.launchMode === 'campaign') this.enterBlock(time);
+      else if (this.phase === 'ready' && this.launchMode === 'campaign') this.enterBlock(time);
       else this.startSprint(time);
-    } else if (this.phase === 'sprintResult') {
-      this.startSprint(time);
     } else if (['checkpoint', 'defeat', 'bossFailed', 'chapterClear', 'campaignClear'].includes(this.phase)) {
       this.enterBlock(time);
     } else if (this.phase === 'playing') {
@@ -534,6 +671,14 @@ export default {
     return Boolean(this.deviceRecovery || ((saved?.deviceBound || saved?.rokidBound) && !gameClient.session()));
   },
 
+  syncIdentityHeader(force = false) {
+    const current = gameClient.session();
+    const nickname = current ? current.user.nickname || '微信玩家' : '';
+    if (!force && nickname === this.data.playerNickname && this.identityAction === this.data.action) return;
+    this.identityAction = this.data.action;
+    this.setData({ playerNickname: nickname, ...displayLayout(Boolean(nickname), this.data.action) });
+  },
+
   async restoreDeviceSession() {
     if (this.launchMode === 'campaign' || this.deviceRecovery || !gameClient.configured()
       || (gameClient.session() && this.phase !== 'ready')) return;
@@ -559,18 +704,20 @@ export default {
     finally {
       if (this.deviceRecovery === controller) {
         this.deviceRecovery = null;
+        if (this.visible) this.syncIdentityHeader();
         if (this.visible && this.context && this.phase === 'ready') {
           this.ownerStamp = sessionStamp(gameClient.session());
           this.sprintRecord = loadSprintRecord();
           this.showHome(now());
         } else if (this.visible && this.phase === 'sprintResult') {
-          this.setData({ accountAvailable: !this.accountAccessBlocked() });
+          this.refreshResultActions();
         }
       }
     }
   },
 
   showHome(time) {
+    this.helpReturn = null;
     const campaign = this.launchMode === 'campaign';
     const checking = this.accountAccessBlocked();
     const bound = Boolean(gameClient.session()) && !checking;
@@ -589,6 +736,7 @@ export default {
         : bound && this.weeklyIntroOwner === sessionStamp(gameClient.session()) && this.weeklyIntroLabel
           ? this.weeklyIntroLabel : !checking && this.sprintRecord.points ? `纪录 ${this.sprintRecord.points}` : '过关继续',
     });
+    this.syncIdentityHeader();
     this.paint(time);
     this.queueFrame();
     this.loadWeeklyWelcome();
@@ -598,8 +746,25 @@ export default {
     if (this.data.action && this.visible && this.context) this.playPress(now(), false);
   },
 
+  refreshResultActions(time = now(), resetSelection = false) {
+    if (this.phase !== 'sprintResult') return;
+    const checking = this.accountAccessBlocked();
+    const showBinding = !checking && !gameClient.session();
+    const reset = resetSelection || showBinding !== this.data.showBinding;
+    if (reset) this.phaseAt = time;
+    this.setData({ showBinding, accountAvailable: !checking,
+      action: showBinding ? '再来一局' : '单击再来一局',
+      ...(reset ? { homeIndex: 0 } : {}) });
+    this.syncIdentityHeader();
+    if (this.visible) {
+      this.paint(time);
+      this.queueFrame();
+    }
+  },
+
   openAccount() {
     if (!this.data.accountAvailable || this.entering || this.accountAccessBlocked()) return;
+    this.cancelExitIntent();
     this.music.unlock();
     const entry = this.data.showBinding ? '?entry=bind' : '';
     wx.navigateTo({ url: `/pages/account/index${entry}` });
@@ -607,6 +772,7 @@ export default {
 
   async startSprint(time) {
     if (this.entering) return;
+    this.cancelExitIntent();
     this.cancelWeeklyWelcome();
     this.announcer.cancel();
     this.weeklyOutcome = null;
@@ -627,6 +793,7 @@ export default {
     } catch { this.cloudMessage = '离线 · 本地分'; }
     finally { this.entering = false; }
     const currentOwner = sessionStamp(gameClient.session());
+    this.syncIdentityHeader();
     if (!this.visible || (owner && currentOwner && owner !== currentOwner)) {
       this.scores.reset();
       if (this.visible) this.showHome(now());
@@ -659,6 +826,7 @@ export default {
   },
 
   enterBlock(time) {
+    this.cancelExitIntent();
     const previous = this.phase;
     this.mode = 'campaign';
     this.setData({ action: '', showBinding: false, accountAvailable: false });
@@ -902,7 +1070,10 @@ export default {
         const current = sessionStamp(gameClient.session());
         if (this.unloaded || (current && current !== owner) || serial !== this.resultSerial) return;
         this.cloudMessage = error.status === 401 ? '登录失效 · 重新绑定' : '待上传 · 上滑重试';
-        if (this.phase === 'sprintResult') this.setData({ right: this.cloudMessage });
+        if (this.phase === 'sprintResult') {
+          this.setData({ right: this.cloudMessage });
+          this.refreshResultActions();
+        }
       });
     }
   },
@@ -940,6 +1111,7 @@ export default {
       hearts: lifeHearts(this.lives, sprint.lives),
       right: this.sprintUserId ? this.cloudMessage : `纪录 ${this.sprintRecord.points}`,
     });
+    this.refreshResultActions(time);
     console.log(`[signal] sprint ended ${points} ${outcome}`);
     this.announceWeeklyResult();
     this.restoreDeviceSession();
@@ -1016,7 +1188,7 @@ export default {
   },
 
   queueFrame() {
-    const choosing = this.phase === 'ready' && this.data.showBinding;
+    const choosing = (this.phase === 'ready' || this.phase === 'sprintResult') && this.data.showBinding;
     const animating = ['story', 'cue', 'playing', 'result', 'celebrate'].includes(this.phase);
     if (!this.visible || this.frame !== null || (!choosing && !animating)) return;
     this.frame = requestAnimationFrame(() => {
@@ -1035,6 +1207,7 @@ export default {
   },
 
   paint(time) {
+    this.syncIdentityHeader();
     const ctx = this.context;
     ctx.clearRect(0, 0, canvasWidth, canvasHeight);
     if (this.data.action) {
@@ -1071,9 +1244,15 @@ export default {
 
 <page>
   <view class="stage" style="{{ topInset }}">
+    <view ink:if="{{playerNickname}}" class="hud identity-header" style="{{ hudSize }}">
+      <text class="hud-status">{{ playerNickname }}</text>
+      <view class="hud-lives">
+        <image ink:for="{{ hearts }}" ink:key="index" class="heart" src="{{ item }}" mode="aspectFit"></image>
+      </view>
+    </view>
     <view class="hud" style="{{ hudSize }}">
       <text class="hud-status">{{ left }}</text>
-      <view class="hud-lives">
+      <view ink:if="{{!playerNickname}}" class="hud-lives">
         <image ink:for="{{ hearts }}" ink:key="index" class="heart" src="{{ item }}" mode="aspectFit"></image>
       </view>
       <text class="hud-score">{{ right }}</text>
@@ -1082,7 +1261,7 @@ export default {
     <text class="prompt">{{ prompt }}</text>
     <view class="playfield" style="{{ boardSize }}">
       <canvas id="repair-board" width="344" height="91" class="board" style="{{ boardSize }}"></canvas>
-      <text ink:if="{{action}}" class="action-label {{showBinding ? 'offline-label' : ''}} {{homeIndex == 1 && showBinding ? 'action-dim' : ''}}" bindtap="pressAction">{{ action }}</text>
+      <text ink:if="{{action}}" class="action-label {{showBinding ? 'offline-label' : ''}} {{homeIndex == 1 && showBinding ? 'action-dim' : ''}}" style="{{actionLabelStyle}}" bindtap="pressAction">{{ action }}</text>
       <text ink:if="{{showBinding}}" class="action-label binding-label {{homeIndex == 0 ? 'action-dim' : ''}}" bindtap="openAccount">扫码绑定微信</text>
       <image class="avatar {{pose}}" src="/assets/maya-monochrome.svg" mode="aspectFit"></image>
     </view>
@@ -1104,6 +1283,7 @@ export default {
   align-items: center;
   justify-content: space-between;
   height: 17px;
+  flex-shrink: 0;
   line-height: 17px;
   font-size: 13px;
   color: #cccccc;
@@ -1135,6 +1315,7 @@ export default {
   line-height: 20px;
   text-align: center;
   font-weight: bold;
+  white-space: nowrap;
 }
 
 .offline-label {

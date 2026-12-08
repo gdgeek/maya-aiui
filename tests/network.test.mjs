@@ -128,6 +128,65 @@ test('a saved device session unlocks only after the server confirms the same bou
   assert.deepEqual(client.pending(), pending);
 });
 
+test('startup confirmation refreshes public profile fields while keeping the device credential and pending score unchanged', async () => {
+  const local = storage();
+  const identity = { ...saved(), deviceBound: true, agentDeviceId: 'cid_profile-device' };
+  const initial = createGameClient({ origin, storage: local });
+  initial.acceptSession(identity);
+  const owner = sessionStamp(identity);
+  const pending = { owner, runId: 'profile-refresh-run', result: { score: 2, cleared: 2, bossCleared: 0 } };
+  initial.savePending(pending);
+  const pendingRaw = local.getItem('leqi-pending-result-v1');
+  const client = createGameClient({ origin, storage: local, fetcher: async () => ok({
+    deviceBound: true, accessToken: 'untrusted-replacement', expiresAt: '2099-01-01T00:00:00Z',
+    user: { id: identity.user.id, nickname: '新的微信昵称', phoneVerified: true, phoneMasked: '139****5678',
+      phone: 'private-full-phone', accountCode: 'private-account-code', avatarUrl: 'private-avatar' },
+  }) });
+  assert.equal(client.session(), null);
+  const refreshed = await client.confirmDeviceSession(identity.agentDeviceId);
+  assert.deepEqual(refreshed, { ...identity,
+    user: { id: identity.user.id, nickname: '新的微信昵称', phoneVerified: true, phoneMasked: '139****5678' } });
+  assert.deepEqual(client.storedSession(), refreshed);
+  assert.equal(sessionStamp(refreshed), owner);
+  assert.equal(local.getItem('leqi-pending-result-v1'), pendingRaw);
+  assert.deepEqual(client.pending(), pending);
+  assert.doesNotMatch(local.getItem('leqi-device-session-v1'), /private-|untrusted-replacement|2099/);
+});
+
+test('malformed public profile fields retain safe cached values or a display default', async () => {
+  for (const nickname of [undefined, null, {}, [], 123, '', ' ', 'x'.repeat(25), 'bad\nname']) {
+    const client = createGameClient({ origin, storage: storage(), fetcher: async () => ok({
+      deviceBound: true, user: { id: '1', phoneVerified: true, nickname, phoneMasked: { private: 'do-not-render' } },
+    }) });
+    const identity = { ...saved(), deviceBound: true, agentDeviceId: 'cid_profile-device' };
+    client.acceptSession(identity);
+    assert.deepEqual((await client.confirmDeviceSession(identity.agentDeviceId)).user, identity.user);
+  }
+  const client = createGameClient({ origin, storage: storage(), fetcher: async () => ok({
+    deviceBound: true, user: { id: '1', phoneVerified: true, nickname: {}, phoneMasked: null },
+  }) });
+  client.acceptSession({ ...saved(), deviceBound: true, agentDeviceId: 'cid_profile-device',
+    user: { id: '1', phoneVerified: true, nickname: [] } });
+  assert.deepEqual((await client.confirmDeviceSession('cid_profile-device')).user,
+    { id: '1', nickname: '微信玩家', phoneVerified: true, phoneMasked: null });
+});
+
+test('a failed profile cache write leaves the device session locked and its queued score intact', async () => {
+  const local = storage();
+  const identity = { ...saved(), deviceBound: true, agentDeviceId: 'cid_profile-device' };
+  const client = createGameClient({ origin, storage: local, fetcher: async () => ok({
+    deviceBound: true, user: { ...identity.user, nickname: '最新昵称' },
+  }) });
+  client.acceptSession(identity);
+  const pending = { owner: sessionStamp(identity), runId: 'profile-write-failure' };
+  client.savePending(pending);
+  local.setItem = () => { throw new Error('storage is full'); };
+  await assert.rejects(() => client.confirmDeviceSession(identity.agentDeviceId), /storage is full/);
+  assert.equal(client.session(), null);
+  assert.deepEqual(client.storedSession(), identity);
+  assert.deepEqual(JSON.parse(local.getItem('leqi-pending-result-v1')), pending);
+});
+
 test('revoked and explicitly unbound device sessions clear the saved identity and queued upload', async () => {
   for (const response of [
     { ok: false, status: 401, json: async () => ({ error: { code: 'LOGIN_REQUIRED' } }) },

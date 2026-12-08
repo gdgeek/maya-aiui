@@ -6,7 +6,7 @@ import { createGameClient } from '../network/client.js';
 import { createScoreSession } from '../network/score-session.js';
 import { getSprintBlock } from '../pages/index/sprint-course.js';
 
-async function loadGame({ client, scores, identity, localStorage, wx }) {
+async function loadGame({ client, scores, identity, localStorage, wx, clock, requestFrame, timers }) {
   const file = new URL('../pages/index/index.ink', import.meta.url);
   const content = await readFile(file, 'utf8');
   const script = content.match(/<script setup>([\s\S]*?)<\/script>/)[1];
@@ -22,8 +22,12 @@ async function loadGame({ client, scores, identity, localStorage, wx }) {
     }
   }
   const code = script.replace(/import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];?/g, '').replace('export default', 'return');
-  const definition = new Function(...names, 'localStorage', 'wx', code)(...values, localStorage, wx);
+  const definition = new Function(...names, 'localStorage', 'wx', 'performance', 'requestAnimationFrame',
+    'setTimeout', 'clearTimeout', code)(...values, localStorage, wx,
+    clock ? { now: clock } : globalThis.performance, requestFrame || globalThis.requestAnimationFrame,
+    timers?.setTimeout || globalThis.setTimeout, timers?.clearTimeout || globalThis.clearTimeout);
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value); },
+    render: definition.paint, animate: definition.queueFrame,
     paint() {}, queueFrame() {}, showScene() {}, prepareRound() { this.phase = 'cue'; } };
   page.onLoad({});
   page.visible = true;
@@ -342,15 +346,19 @@ test('returning from binding hides the scan action and signing out shows it agai
   assert.equal(page.data.action, '单机开局');
   assert.equal(page.data.showBinding, true);
 
-  user = { user: { id: '1' }, accessToken: 'test-token' };
+  user = { user: { id: '1', nickname: '码鸭玩家' }, accessToken: 'test-token' };
   page.onShow();
   assert.equal(page.data.action, '单击开局');
   assert.equal(page.data.showBinding, false);
+  assert.equal(page.data.playerNickname, '码鸭玩家');
+  assert.equal(page.data.left, '小关 +1 · Boss +3');
 
   user = null;
   page.onShow();
   assert.equal(page.data.action, '单机开局');
   assert.equal(page.data.showBinding, true);
+  assert.equal(page.data.playerNickname, '');
+  assert.equal(page.data.left, '小关 +1 · Boss +3');
 });
 
 test('one press selects the displayed highlight at the two-option home', async () => {
@@ -370,6 +378,70 @@ test('one press selects the displayed highlight at the two-option home', async (
   assert.deepEqual(actions, ['play', 'scan', 'play']);
 });
 
+test('an unbound result cycles both choices and a single press selects the displayed option', async () => {
+  let time = 1000, frame;
+  const navigations = [];
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+    clock: () => time, requestFrame(callback) { frame = callback; return 0; },
+    wx: { navigateTo(options) { navigations.push(options.url); } } });
+  await page.startSprint(0);
+  page.context = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
+  page.paint = page.render;
+  page.queueFrame = page.animate;
+  page.showSprintResult(time, 'defeat');
+  assert.equal(page.data.action, '再来一局');
+  assert.equal(page.data.showBinding, true);
+  assert.equal(page.data.homeIndex, 0);
+  assert.equal(page.data.accountAvailable, true);
+  assert.equal(typeof frame, 'function', 'the result menu must keep animating its highlight');
+  for (const [elapsed, index] of [[2599, 0], [2600, 1], [4699, 1], [4700, 0], [6800, 1]]) {
+    time = 1000 + elapsed;
+    const callback = frame; frame = null;
+    callback();
+    assert.equal(page.data.homeIndex, index);
+    assert.equal(typeof frame, 'function');
+  }
+  const restarts = [];
+  page.startSprint = value => restarts.push(value);
+  page.playPress(time);
+  assert.deepEqual(navigations, ['/pages/account/index?entry=bind']);
+  assert.equal(restarts.length, 0);
+  page.data.homeIndex = 0;
+  page.playPress(time);
+  assert.equal(restarts.length, 1);
+  page.data.homeIndex = 1;
+  page.pressAction();
+  assert.equal(restarts.length, 2, 'directly tapping the retry button always starts another run');
+});
+
+test('an unbound result resets its highlight after cancelling a scan or returning from the background', async () => {
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null } });
+  await page.startSprint(0);
+  page.context = {};
+  page.scoring.points = 2;
+  page.sprintSplits = [1, 2];
+  page.showSprintResult(1000, 'defeat');
+  const title = page.data.title;
+  const record = page.sprintRecord;
+  page.data.homeIndex = 1;
+  page.onHide();
+  page.onShow();
+  assert.equal(page.phase, 'sprintResult');
+  assert.equal(page.data.showBinding, true);
+  assert.equal(page.data.homeIndex, 0);
+  assert.equal(page.data.title, title);
+  assert.equal(page.sprintRecord, record, 'returning must not record or settle the completed run again');
+});
+
+test('a bound result keeps a single retry action', async () => {
+  const current = { accessToken: 'token', user: { id: '1' } };
+  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null } });
+  await page.startSprint(0);
+  page.showSprintResult(1000, 'defeat');
+  assert.equal(page.data.showBinding, false);
+  assert.equal(page.data.action, '单击再来一局');
+});
+
 test('rapid repeated start presses allocate only one run while the network is pending', async () => {
   let resolveStart, started = 0;
   const user = { user: { id: '1' }, accessToken: 'token' };
@@ -384,7 +456,7 @@ test('rapid repeated start presses allocate only one run while the network is pe
   assert.equal(page.order.length, 12);
 });
 
-test('the offline game back key explicitly exits the agent once rather than navigating behind the root page', async () => {
+test('double-click back goes from the game to help, then start, and exits only from start', async () => {
   let exits = 0;
   let prevented = 0;
   const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
@@ -392,23 +464,228 @@ test('the offline game back key explicitly exits the agent once rather than navi
   await page.startSprint(0);
   const back = { code: 'Backspace', preventDefault() { prevented++; } };
   page.onKeyUp(back);
+  assert.equal(page.phase, 'help');
+  assert.equal(page.data.title, '操作说明');
+  assert.equal(exits, 0);
+  page.onKeyUp(back);
+  assert.equal(page.phase, 'ready');
+  assert.equal(exits, 0);
+  page.onKeyUp(back);
   page.onKeyUp(back);
   assert.equal(exits, 1);
-  assert.equal(prevented, 2);
+  assert.equal(prevented, 4);
   assert.doesNotThrow(() => page.onUnload());
 });
 
-test('a refused exit can be retried and does not leave the local game stuck', async () => {
-  let exits = 0;
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
-    wx: { exitMiniProgram({ fail }) { exits++; if (exits === 1) fail(); } } });
+test('single-click continuing from help preserves the game and pauses its countdown', async () => {
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null } });
   await page.startSprint(0);
+  page.phase = 'playing';
+  page.phaseAt = 10;
+  page.setData({ title: '当前小关', prompt: '原来的操作提示', action: '' });
+  const scoring = page.scoring;
+  page.showHelp(100);
+  assert.equal(page.data.accountAvailable, false);
+  page.playPress(1100);
+  assert.equal(page.phase, 'playing');
+  assert.equal(page.phaseAt, 1010);
+  assert.equal(page.data.title, '当前小关');
+  assert.equal(page.data.prompt, '原来的操作提示');
+  assert.equal(page.scoring, scoring);
+});
+
+test('help can resume the same two-choice result without settling or recording it again', async () => {
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null,
+    finish() { assert.fail('help must not resettle a completed run'); } } });
+  await page.startSprint(0);
+  page.showSprintResult(1000, 'defeat');
+  const record = page.sprintRecord, title = page.data.title;
+  page.data.homeIndex = 1;
+  page.showHelp(2000);
+  page.playPress(3000);
+  assert.equal(page.phase, 'sprintResult');
+  assert.equal(page.data.showBinding, true);
+  assert.equal(page.data.homeIndex, 0);
+  assert.equal(page.data.title, title);
+  assert.equal(page.sprintRecord, record);
+});
+
+function exitTimers() {
+  let time = 0, next = 0;
+  const active = new Map(), cleared = [];
+  return {
+    active, cleared, clock: () => time,
+    setTimeout(callback, delay) {
+      const id = next++;
+      active.set(id, { callback, at: time + delay });
+      return id;
+    },
+    clearTimeout(id) {
+      assert.ok(Number.isInteger(id), 'native timer cleanup requires an initialized ID, including zero');
+      cleared.push(id);
+      active.delete(id);
+    },
+    advance(milliseconds) {
+      const until = time + milliseconds;
+      while (true) {
+        const due = [...active].filter(([, timer]) => timer.at <= until).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        const [id, timer] = due;
+        time = timer.at;
+        active.delete(id);
+        timer.callback();
+      }
+      time = until;
+    },
+  };
+}
+
+async function exitPage() {
+  const timers = exitTimers(), requests = [], navigations = [];
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+    wx: { exitMiniProgram(callbacks) { requests.push(callbacks); }, navigateTo(options) { navigations.push(options); } },
+    clock: timers.clock, timers });
+  return { page, timers, requests, navigations };
+}
+
+test('a refused full-screen exit retries once after completion and the card target in either event order', async t => {
+  for (const order of ['failure-first', 'target-first']) {
+    await t.test(order, async () => {
+      const { page, timers, requests } = await exitPage();
+      page.exitGame();
+      page.exitGame();
+      assert.equal(requests.length, 1, 'a pending exit cannot be reentered');
+      if (order === 'target-first') page.onTargetChanged('_current', '_blank');
+      requests[0].fail();
+      timers.advance(50);
+      assert.equal(requests.length, 1, 'fail alone cannot start another native request');
+      requests[0].complete();
+      if (order === 'failure-first') {
+        timers.advance(50);
+        assert.equal(requests.length, 1, 'a failure without the card target is not retried');
+        page.onTargetChanged('_current', '_blank');
+      }
+      page.onTargetChanged('_current', '_current');
+      page.onHide();
+      timers.advance(49);
+      assert.equal(requests.length, 1);
+      timers.advance(1);
+      assert.equal(requests.length, 2, 'hiding during the target transition is not evidence of closure');
+      requests[1].success();
+      requests[1].complete();
+      assert.equal(page.exitRequested, false);
+      assert.equal(page.exitIntent, null);
+      assert.equal(timers.active.size, 0);
+      assert.ok(timers.cleared.includes(0), 'the expiry timer may have native ID zero');
+      page.onUnload();
+    });
+  }
+});
+
+test('a second refused exit stops automatic retries and permits a fresh manual request', async () => {
+  const { page, timers, requests } = await exitPage();
   page.exitGame();
+  page.onTargetChanged('_current', '_blank');
+  requests[0].fail(); requests[0].complete();
+  timers.advance(50);
+  requests[1].fail();
+  page.exitGame();
+  assert.equal(requests.length, 2, 'the second request remains pending until complete');
+  requests[1].complete();
   assert.equal(page.exitRequested, false);
   assert.match(page.data.prompt, /再次返回/);
+  page.onTargetChanged('_current', '_current');
+  timers.advance(2000);
+  assert.equal(requests.length, 2);
   page.exitGame();
-  assert.equal(exits, 2);
-  assert.equal(page.exitRequested, true);
+  assert.equal(requests.length, 3);
+  requests[2].success(); requests[2].complete();
+  assert.equal(timers.active.size, 0);
+});
+
+test('an accepted exit and unrelated card target changes never trigger a retry', async () => {
+  const { page, timers, requests } = await exitPage();
+  page.onTargetChanged('_current', '_blank');
+  assert.equal(requests.length, 0);
+  page.exitGame();
+  requests[0].success(); requests[0].complete();
+  page.onTargetChanged('_current', '_blank');
+  timers.advance(2000);
+  assert.equal(requests.length, 1);
+  assert.equal(timers.active.size, 0);
+});
+
+test('an exit intent expires without a target transition and ignores a late card event', async () => {
+  const { page, timers, requests } = await exitPage();
+  page.exitGame();
+  requests[0].fail(); requests[0].complete();
+  timers.advance(2000);
+  assert.equal(page.exitRequested, false);
+  assert.match(page.data.prompt, /再次返回/);
+  page.onTargetChanged('_current', '_blank');
+  timers.advance(50);
+  assert.equal(requests.length, 1);
+  page.exitGame();
+  requests[1].success(); requests[1].complete();
+});
+
+test('an expired or canceled intent cannot reenter an outstanding native request', async () => {
+  const { page, timers, requests } = await exitPage();
+  page.exitGame();
+  timers.advance(2000);
+  page.exitGame();
+  assert.equal(requests.length, 1);
+  requests[0].fail(); requests[0].complete();
+  page.exitGame();
+  assert.equal(requests.length, 2);
+  page.cancelExitIntent();
+  page.exitGame();
+  assert.equal(requests.length, 2);
+  requests[1].fail(); requests[1].complete();
+  assert.equal(timers.active.size, 0);
+});
+
+test('starting another flow or unloading cancels the queued exit retry and ignores late callbacks', async t => {
+  for (const action of ['startSprint', 'enterBlock', 'openAccount', 'showHelp', 'onUnload']) {
+    await t.test(action, async () => {
+      const { page, timers, requests } = await exitPage();
+      page.exitGame();
+      requests[0].fail(); requests[0].complete();
+      page.onTargetChanged('_current', '_blank');
+      const staleTimers = [...timers.active.values()].map(timer => timer.callback);
+      if (action === 'showHelp') page.phase = 'playing';
+      await page[action](100);
+      const phase = page.phase, prompt = page.data.prompt;
+      assert.equal(page.exitIntent, null);
+      assert.equal(page.exitRequested, false);
+      assert.equal(timers.active.size, 0);
+      for (const callback of staleTimers) callback();
+      requests[0].fail(); requests[0].complete();
+      page.onTargetChanged('_current', '_blank');
+      timers.advance(2000);
+      assert.equal(requests.length, 1);
+      assert.equal(page.phase, phase);
+      assert.equal(page.data.prompt, prompt);
+      page.onUnload();
+    });
+  }
+});
+
+test('exit requests are limited to a visible start page, even when called directly', async () => {
+  const { page, timers, requests } = await exitPage();
+  page.visible = false;
+  page.exitGame();
+  page.visible = true;
+  for (const phase of ['cue', 'playing', 'help', 'sprintResult']) {
+    page.phase = phase;
+    page.exitGame();
+  }
+  assert.equal(requests.length, 0);
+  assert.equal(timers.active.size, 0);
+  page.onUnload();
+  page.phase = 'ready';
+  page.exitGame();
+  assert.equal(requests.length, 0);
 });
 
 test('returning after a different identity clears active score context and returns to a fresh menu', async () => {
@@ -458,7 +735,7 @@ test('coaching identifies the missed game from this run rather than the default 
   assert.equal(page.data.prompt, `失手 · ${missed.title}`);
 });
 
-async function rankedGame({ failResults = 0 } = {}) {
+async function rankedGame({ failResults = 0, revoked = false } = {}) {
   const entries = new Map(), requests = [];
   let time = Date.parse('2026-12-08'), runs = 0;
   const origin = 'https://game.example.test';
@@ -467,6 +744,8 @@ async function rankedGame({ failResults = 0 } = {}) {
     fetcher: async (url, options) => {
       const path = new URL(url).pathname, body = options.body ? JSON.parse(options.body) : null;
       requests.push({ path, body });
+      if (path.endsWith('/result') && revoked) return { ok: false, status: 401,
+        json: async () => ({ error: { code: 'LOGIN_REQUIRED', message: '请重新扫码绑定' } }) };
       if (path.endsWith('/result') && failResults-- > 0) throw new TypeError('network lost');
       return { ok: true, status: 200, json: async () => path.endsWith('/result')
         ? { runId: path.split('/').at(-2), score: body.score, bestScore: body.score, rank: 1 }
@@ -494,6 +773,57 @@ const resultRequests = game => game.requests.filter(request => request.path.ends
 const payload = scoring => ({ score: scoring.points, attempted: scoring.attempted, cleared: scoring.cleared, bossCleared: scoring.bossCleared ?? 0,
   maxCombo: scoring.maxCombo, perfects: scoring.perfects });
 const flushScore = () => new Promise(resolve => setImmediate(resolve));
+
+test('returning from help to start settles an active cloud run once before leaving it', async () => {
+  const game = await rankedGame();
+  game.round(true, { boss: false });
+  game.page.showHelp(1000);
+  game.page.returnToStart();
+  await flushScore();
+  assert.equal(game.page.phase, 'ready');
+  assert.equal(game.scores.active(), null);
+  assert.equal(resultRequests(game).length, 1);
+  assert.equal(resultRequests(game)[0].body.score, 1);
+  game.page.onUnload();
+  assert.equal(resultRequests(game).length, 1);
+});
+
+test('a revoked upload restores the two-option result menu after the server clears the device session', async () => {
+  const game = await rankedGame({ revoked: true });
+  game.page.lives = 1;
+  game.round(false, { boss: false });
+  const title = game.page.data.title;
+  await flushScore();
+  assert.equal(game.client.session(), null);
+  assert.equal(game.page.phase, 'sprintResult');
+  assert.equal(game.page.data.title, title);
+  assert.equal(game.page.data.showBinding, true);
+  assert.equal(game.page.data.action, '再来一局');
+  assert.equal(game.page.data.homeIndex, 0);
+  assert.equal(game.page.data.accountAvailable, true);
+});
+
+test('binding after a local result never uploads the finished local score and only ranks the next fresh run', async () => {
+  let current = null, begins = 0;
+  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null,
+    begin(scoring) { begins++; assert.equal(scoring.points, 0); assert.equal(scoring.attempted, 0); return true; },
+    finish() { assert.fail('a completed local run must not become an uploaded run'); } } });
+  await page.startSprint(0);
+  page.context = {};
+  page.scoring.points = 2;
+  page.sprintSplits = [1, 2];
+  page.showSprintResult(1000, 'defeat');
+  assert.equal(page.data.showBinding, true);
+  page.onHide();
+  current = { accessToken: 'new-token', deviceBound: true, user: { id: 'new-user' } };
+  page.onShow();
+  assert.equal(page.data.showBinding, false);
+  assert.equal(begins, 0);
+  await page.startSprint(2000);
+  assert.equal(begins, 1);
+  assert.equal(page.scoring.points, 0);
+  assert.equal(page.sprintUserId, 'new-user');
+});
 
 test('all 12/24/36-round milestones stay in the same cloud run and only the final HUD total is submitted', async () => {
   const game = await rankedGame(); const { page, scores, round } = game;

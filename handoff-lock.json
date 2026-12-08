@@ -1,0 +1,901 @@
+{
+  "schemaVersion": 1,
+  "snapshotDate": "2026-12-08",
+  "timezone": "Asia/Shanghai",
+  "repositories": [
+    {
+      "name": "glasses",
+      "directory": "xin-hao-ji-xiu",
+      "url": "https://github.com/gdgeek/maya-aiui.git",
+      "branch": "codex/handoff-20261208",
+      "commit": "Use the commit containing this lock file; git rev-parse HEAD records it.",
+      "files": [
+        {
+          "path": ".aixignore",
+          "sha256": "3d66a82d9c92a5e407dec97cdbab74bd81f8a2c9563c978a3290b3b53aeb6463"
+        },
+        {
+          "path": ".github/workflows/test.yml",
+          "sha256": "e4028cebffcc4f8650d9ddd46172558ce92c879afab5a4e6adc88391351de297"
+        },
+        {
+          "path": ".gitignore",
+          "sha256": "22d179a7b9b20269cf7ea2b099e433d66de0ed19cccc3469ae6ac98c4e0005ba"
+        },
+        {
+          "path": "AGENTS.md",
+          "sha256": "998104142221c1c53789a6ba42ef898b2a2afff5e4b6d7e4abb1942f0426884b"
+        },
+        {
+          "path": "CODEX_HANDOFF.md",
+          "sha256": "1ed7c1b431168eda49df3056257dbcdc5dd5161734ca739a92ab53be4b74fb33"
+        },
+        {
+          "path": "README.md",
+          "sha256": "cecd273afe0133630c96b4f280e5a765df20e679b95b52ac3d75f1a53b19a5eb"
+        },
+        {
+          "path": "app.json",
+          "sha256": "cbb7fd02a7d97642ca6e8d5102332ef5ffb0dd3909c486b100c47a3baaf9d822"
+        },
+        {
+          "path": "assets/beat.wav",
+          "sha256": "47b3071f0ab456feca8ae9a365416374863537721b46922b491d264854ab1a96"
+        },
+        {
+          "path": "assets/fault.wav",
+          "sha256": "14de118b512ca522fc587f29185582bfa3304d1204f401375bd2d307cc85973c"
+        },
+        {
+          "path": "assets/heart-empty.svg",
+          "sha256": "5207ae2f493a6034ff7cc79638d3c8b93851c605dfdddfa562502bd092bec79b"
+        },
+        {
+          "path": "assets/heart-full.svg",
+          "sha256": "5b5f3e131b9c1df743d2768df2853e579d7aa6e49477096e732411a9b59c8111"
+        },
+        {
+          "path": "assets/maya-monochrome.svg",
+          "sha256": "beee552771ca38f0f099610ee8cd784b0c79c93569fc17c98a3328a2653ff76e"
+        },
+        {
+          "path": "assets/maya-polished.png",
+          "sha256": "afa8d0d69889b08081a61f6d2856f93ed9dc1b8173ec7a595eefe1dd59823e17"
+        },
+        {
+          "path": "assets/maya.png",
+          "sha256": "1717723f1565162a1016a2117ea15c172d04cb2ef4a94e6283e48225f0b87f0e"
+        },
+        {
+          "path": "assets/music/arcade.wav",
+          "sha256": "a01f5f8e8a2d26709076fe1256e8ffb03dbd6d3deb52157a352527d2118eed65"
+        },
+        {
+          "path": "assets/music/boss.wav",
+          "sha256": "909c444d3928eafa8ef57a2567cffc9ef3475a9fe4955fee3a22e155fc86ef3c"
+        },
+        {
+          "path": "assets/music/clear.wav",
+          "sha256": "f1f8a8adfe75f0c560ea5d4a5c1d7d419e6dcf72af86ab18c63cd96d91f21614"
+        },
+        {
+          "path": "assets/music/menu.wav",
+          "sha256": "dcab66558a7066308c03f02f16c9d3f53a076d10f38b3f8f2c771aecf91630f5"
+        },
+        {
+          "path": "assets/music/result.wav",
+          "sha256": "51826e9bdcea53a1944b6bcdd170d7da76feee3592cc1dfef263345abfbc8bc2"
+        },
+        {
+          "path": "assets/music/rush.wav",
+          "sha256": "aee4c0287d522b4448e107214c7a80a72b83f6574f9ca3c35b157a67c1e2089e"
+        },
+        {
+          "path": "assets/music/shuffle.wav",
+          "sha256": "cecf1a73e251b9ecb27e352a8bde281eeef97afbe3aaddaf033438df72bd9f7b"
+        },
+        {
+          "path": "assets/music/workshop.wav",
+          "sha256": "a6fd78fc07957ea42c8577464f36fd6b0ac1efcc5216b10d60f04557ad6c4f98"
+        },
+        {
+          "path": "assets/repair.wav",
+          "sha256": "f5e15228180f89618328dd1fad4f87b8da0811fd43d25e9cab7fecca4ee42e1d"
+        },
+        {
+          "path": "assets/start.wav",
+          "sha256": "b7bb2be83f3c4af48131979e710159425d46e9a9229a68d62c8b114d45cd3753"
+        },
+        {
+          "path": "docs/RELEASE_STATUS.md",
+          "sha256": "4361d2ba9e7ac9f35235653d079d89547abf57af6a20628f5e9d20a9d509adbc"
+        },
+        {
+          "path": "examples/aiui-probe/AGENTS.md",
+          "sha256": "51919a4cbfd3bf6a481f5505b4125889d97a2d9fbfbfdb378a909bb34bfe529d"
+        },
+        {
+          "path": "examples/aiui-probe/README.md",
+          "sha256": "02124b083046e5edae3659aa224c3c5859fd919b58cc1cc309a47745132131d8"
+        },
+        {
+          "path": "examples/aiui-probe/app.json",
+          "sha256": "d5f86bfed9b420c8550533f0692222fffd343ede6e166c4990dcc197cf69edbd"
+        },
+        {
+          "path": "examples/aiui-probe/pages/index/index.ink",
+          "sha256": "b407a673c215112b48dfd8e79e4e1c569d5932406abc4db3fe6af89dd733dd67"
+        },
+        {
+          "path": "legal-drafts/用户协议.md",
+          "sha256": "99ea7036a90fa68f449eec1a95bbde837bf145e47ab7735c93d84dd7048ecf69"
+        },
+        {
+          "path": "legal-drafts/隐私政策.md",
+          "sha256": "a78a84ea2eba02577eaf245c1ebe0f9c3b23969db3f1fa7cd7c3692f775f5399"
+        },
+        {
+          "path": "network/client.js",
+          "sha256": "15cb2ce8d2c3a4fa37c2ac9755e428dc562a579722b71fd65225460ed20e1df9"
+        },
+        {
+          "path": "network/config.js",
+          "sha256": "fc399f3bccd7af068c902f2770c09c19887ab7ffd19f3c5ae3a8dfaf1d6fe8d5"
+        },
+        {
+          "path": "network/device-identity.js",
+          "sha256": "134ab5e7f13b7a271f5ba7c84243c6f563aea72022ef66a2cf933cba490ba07b"
+        },
+        {
+          "path": "network/scanner.js",
+          "sha256": "7be9a87318b3d3b9820dcd540a12f40a5124633744eb6467799b459175c98525"
+        },
+        {
+          "path": "network/score-session.js",
+          "sha256": "ccf8c808600912dce89cbe5d91ef5017e9c7e58e4c933cd799849de471dcaf0a"
+        },
+        {
+          "path": "pages/account/index.ink",
+          "sha256": "a186110a25f79278da44a658d6f66dd1dfb5f91a332f937892a730d03391dcbb"
+        },
+        {
+          "path": "pages/index/announcer.js",
+          "sha256": "8aaa3b6822a5a025710fe2360dd25a9df76be2c5851dcb7ce3844837466cf75b"
+        },
+        {
+          "path": "pages/index/campaign-state.js",
+          "sha256": "34420df75069da7e806f2678c1e579cab784957bb860decbcd6fee5368a56464"
+        },
+        {
+          "path": "pages/index/catalog-art.js",
+          "sha256": "ca73758ae6bbe412f5e3b34817533411e913bb8947a3b0fd1e171db1aba10b94"
+        },
+        {
+          "path": "pages/index/catalog-bosses.js",
+          "sha256": "f3ace92a1ec26f3611bb37dc996389488ff47fc9961c5af9063dd419321f5f04"
+        },
+        {
+          "path": "pages/index/catalog-engine.js",
+          "sha256": "8d1b212a8b628578a3d52b342d8057d463da1f9df723248fb3bcf4dee06e1a91"
+        },
+        {
+          "path": "pages/index/catalog-stage-a.js",
+          "sha256": "c812e9c3402c50be54adaca957298936328e99583a757ccc6ab799ade4443a6e"
+        },
+        {
+          "path": "pages/index/catalog-stage-b.js",
+          "sha256": "052e6295e06a4e81d9fe5b44f043c37f95bf38c11a3f97fab4057c9fe54fd3c3"
+        },
+        {
+          "path": "pages/index/catalog-stage-c.js",
+          "sha256": "9dc4295f552fdc1f56806c41e69f6495e60384e51a4d8a42cb47f43cebfedb0c"
+        },
+        {
+          "path": "pages/index/catalog.js",
+          "sha256": "3dd342600998415bb2c4c322bc907d226c548c783b5451b221b0980c15e9f2dc"
+        },
+        {
+          "path": "pages/index/chapter-decisions.js",
+          "sha256": "28c3a33dd505f2a8d749719893a519d7ae146e318677c7b69afc42cdbb56bbe2"
+        },
+        {
+          "path": "pages/index/chapter-machines.js",
+          "sha256": "8f46bfd72a9ce026dd0ccf310089716ff8fdb3f43accfab6fa4f9e8085480eb9"
+        },
+        {
+          "path": "pages/index/chapter-movement.js",
+          "sha256": "f2454f3fdcb32430d67456995cb73ddaf58722ec6770ea0a76639b8e859b9fdb"
+        },
+        {
+          "path": "pages/index/chapter-workshop.js",
+          "sha256": "0dea67a9ab9462b940d1ca0668d3a77a2cf2e570e798f077d04644318d1cacaa"
+        },
+        {
+          "path": "pages/index/creative-puzzles.js",
+          "sha256": "4c49a3ae8acf96868e730fec08d36d0b9c4b74efc2a5f5498b1f9ff9eead9308"
+        },
+        {
+          "path": "pages/index/index.ink",
+          "sha256": "3ec2187f510eafa661007ab7cacb79929186b0c0623b73ce0fcafd1935727a76"
+        },
+        {
+          "path": "pages/index/microgames.js",
+          "sha256": "0c89bf72e020b7790c67b062b09b167ab6da7b2e4ee45f422509e1b8832f0d29"
+        },
+        {
+          "path": "pages/index/moon-mail.js",
+          "sha256": "740a74486bb6b58f49ea1de53e8a5c59dbaaddd19ebac71bc4fe664adf0b9cca"
+        },
+        {
+          "path": "pages/index/music.js",
+          "sha256": "76b6a7651738185a9b34792ae39466b7d12ae302ed8d6e49b6fe1c6875cca9e9"
+        },
+        {
+          "path": "pages/index/night-shift.js",
+          "sha256": "f7900e8106d15afbd0ab2953bbad8e86b1f6c7e8210eceba35cb54020c2950df"
+        },
+        {
+          "path": "pages/index/round-order.js",
+          "sha256": "b253567c059edb90acefadefaa1eaedb50c2f7e3398ea1137b79c977cf706482"
+        },
+        {
+          "path": "pages/index/score-run.js",
+          "sha256": "ad183c02dca9a48b9af2cc72efc243d4ab1009a7b45d320f57581762ac922d8c"
+        },
+        {
+          "path": "pages/index/sequence-round.js",
+          "sha256": "61a2f260602a784e92d1cc7acdad24603b922765f5aea00d98e9cb3a6aa1ad94"
+        },
+        {
+          "path": "pages/index/sprint-course.js",
+          "sha256": "3764672e4dbce088abb81dffd62215cd96298e53d2af91a61f9e0b5c7f1848c4"
+        },
+        {
+          "path": "pages/index/sprint-record.js",
+          "sha256": "71e85bb8949377ed040984cb811e41583b3b00e641d37b0bd9b3d360d045e1cb"
+        },
+        {
+          "path": "pages/index/sprint.js",
+          "sha256": "600893816317aa0ee2dfc2ecd687e1f7bcc9fc4071f435b58219da07d6d43e01"
+        },
+        {
+          "path": "pages/index/switch-scan.js",
+          "sha256": "6db3b8fa9d596767fd3ba397f9c1bd0fceb8609c003d3d8eb469e76e42bc3c55"
+        },
+        {
+          "path": "pages/index/weekly-feedback.js",
+          "sha256": "90fb02ee2c464ce7eef4d15b1d67b239ebaf4689332f9c3c6fa027529703f667"
+        },
+        {
+          "path": "scripts/compose-music.mjs",
+          "sha256": "67efe4a90636fd43268b6e73a155e13c9fdb571e8c46c6706f95644fdd849b56"
+        },
+        {
+          "path": "scripts/verify-handoff.mjs",
+          "sha256": "97598eab34947596896ea274a3d09ada6e123a2834eaad4d02c3f3fbc07b14ee"
+        },
+        {
+          "path": "tests/account-period.test.mjs",
+          "sha256": "3e50343939d38e21d12d54516c0b197b3955511f4af4baecf98aa529af1e2ca3"
+        },
+        {
+          "path": "tests/announcer.test.mjs",
+          "sha256": "c454e44002c9554b5f90349b100ab0f252337a89543812c04805eb25767a22df"
+        },
+        {
+          "path": "tests/difficulty.test.mjs",
+          "sha256": "00b095a3ad49364c2655e1e86087a65efd874cd23a9bed2ab96b08f33c47af00"
+        },
+        {
+          "path": "tests/identity-hud.test.mjs",
+          "sha256": "60c5c3eea6cd73961f55c11014f41274ef13f383362e444dc12ce1840ec9b7ea"
+        },
+        {
+          "path": "tests/music.test.mjs",
+          "sha256": "5f78319f47f17c1b9d2e840c5d3c57994efab4d379e476e00c03892d484c1b3f"
+        },
+        {
+          "path": "tests/network.test.mjs",
+          "sha256": "bf86564cf3b4928505173ce06a1bcf4518f2fe6940ebfad72d6fcec3e32e24f5"
+        },
+        {
+          "path": "tests/pending-score.test.mjs",
+          "sha256": "7bcb6a681a501f8fbd2423655c61e322728e25286dbc0f05de389bd455830050"
+        },
+        {
+          "path": "tests/score-run.test.mjs",
+          "sha256": "ee91d76476c37b9d6f4fcac4c52592d5c7140d801e24a9f51d1d9a96c4c49303"
+        },
+        {
+          "path": "tests/sprint-integration.test.mjs",
+          "sha256": "0644d763f2c61d898157065cbd65fcd2002ddeacaa59b940588a5bf6c3a3db09"
+        },
+        {
+          "path": "tests/sprint-record.test.mjs",
+          "sha256": "66b6cb9349de62c31d1a0a8d23ff530a65e9bb887e5995ff4378ca68c6cf7b8b"
+        },
+        {
+          "path": "tests/sprint-shuffle.test.mjs",
+          "sha256": "d037c250d1241abd6cf29f2132330ff4000cfd5d441fd5c267dedcfb481a2eba"
+        },
+        {
+          "path": "tests/weekly-feedback.test.mjs",
+          "sha256": "9adda72ed3aca160140b715dcf91c58ef538e7e599576c31b1ef8f86159aff6e"
+        },
+        {
+          "path": "tests/weekly-integration.test.mjs",
+          "sha256": "fd164751668c090668eb25b01ab23ae098ecbd2281832229c6d815f45b3e8f65"
+        }
+      ]
+    },
+    {
+      "name": "platform",
+      "directory": "leqi-platform",
+      "url": "https://github.com/42task/maya-server.git",
+      "branch": "codex/handoff-20261208",
+      "commit": "0e4b97ddf5e81bedbf5ecce32187580295ee1056",
+      "files": [
+        {
+          "path": ".env.example",
+          "sha256": "629d1a55a3f9e0de5fbc113c61b87323aeba13ab887ef52dee991fbd7c306eb7"
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "sha256": "4931bfc46a37050e7cdc9752e4421bba343b2659804bcf58b699fa8976a2e00a"
+        },
+        {
+          "path": ".gitignore",
+          "sha256": "4cd858f8efa09e8ec0ad42f19c23368cb43c398a303daa6c1c7e38924a327df2"
+        },
+        {
+          "path": "AGENTS.md",
+          "sha256": "d54d003a8ce5e35edc36b5bf4748ab4ea508a9d2667efd351d3770241a192003"
+        },
+        {
+          "path": "CODEX_HANDOFF.md",
+          "sha256": "1f574a8043fae41a84cf2883ddb40248abcca9538c7269e6157845f66ac116be"
+        },
+        {
+          "path": "CONTRACT.md",
+          "sha256": "8242476f6132325e5f281fd9ff0149d751af28b0c62fa8330577b7e7117bb506"
+        },
+        {
+          "path": "README.md",
+          "sha256": "79c2e4bd2f9740e5eb252cba4eb26df3e6fca1089ad6ef812dfe975fba88614a"
+        },
+        {
+          "path": "apps/admin/Dockerfile",
+          "sha256": "6b133fb27e8a7276e9c9579596693b20b644ebffda2fcffc03a4d99fe88d8890"
+        },
+        {
+          "path": "apps/admin/README.md",
+          "sha256": "f6af892e668119b66f304a5824119f782053a237c8816cc0501545d97a3597cd"
+        },
+        {
+          "path": "apps/admin/nginx.conf",
+          "sha256": "c1cf0049848c6ae1b3484967363554b66a9c23efb53e3872bb2b923590843f76"
+        },
+        {
+          "path": "apps/admin/public/admin.css",
+          "sha256": "722fba3210c8fe1976be96e0b02ea8281fcbed1b20979df47f69a58c66c717d1"
+        },
+        {
+          "path": "apps/admin/public/admin.js",
+          "sha256": "1a25707af0dc84ad7db68329500d1e776007c0b4ea463859e979902c76757253"
+        },
+        {
+          "path": "apps/admin/public/index.html",
+          "sha256": "e5e3ceef8d44334296bc8bc6c3f1adae4dd4b3daff94c6a6baefd9d6a1b39665"
+        },
+        {
+          "path": "apps/admin/public/privacy.html",
+          "sha256": "88f0fbc455bafb50667c9190c24d2399f9bb3c4a3b3fdfbc9c9dacf09dbba4f2"
+        },
+        {
+          "path": "apps/admin/public/terms.html",
+          "sha256": "ec454527d27633108572319e38a6f98458a8a15df436a31b8543a8a82f7580d1"
+        },
+        {
+          "path": "apps/admin/tests/leaderboard.test.mjs",
+          "sha256": "be7280a32f0398f6cfa881af2b4d23bac538cee0a96cee64e524a98a96071f93"
+        },
+        {
+          "path": "apps/admin/tests/login.test.mjs",
+          "sha256": "491691b66b8ffc6fed0ac4bd2992b02610f55ef742b91e0179e5542719632380"
+        },
+        {
+          "path": "apps/api/.dockerignore",
+          "sha256": "6ae70172fe52c98a90fd31e325ed4e21f22380a11831dad267a255413c5feff4"
+        },
+        {
+          "path": "apps/api/Dockerfile",
+          "sha256": "adc3a5422bc9b46974278cdb3edda67ea2b65d2b41178b86e1693a1757baa7b7"
+        },
+        {
+          "path": "apps/api/database/001-init.sql",
+          "sha256": "c17c42c4ada78728e00cd38459d0bf62e492ba020e82779b333265dec9d0ef37"
+        },
+        {
+          "path": "apps/api/database/002-week-index.sql",
+          "sha256": "8c73d35af67d64ca97f785a6210fec3d2789c6acb54d181ef344ee587d4d0c2b"
+        },
+        {
+          "path": "apps/api/database/003-referrals.sql",
+          "sha256": "d4dc634536c80f8ab696ffaf44e0a03c0c4e25428afd8112eeaf68073e98ad30"
+        },
+        {
+          "path": "apps/api/database/004-rokid-binding.sql",
+          "sha256": "72b6c43df60fc89fc11ae50bf95858524bc56f6370c54d18629b088c814d2a86"
+        },
+        {
+          "path": "apps/api/database/005-invite-binding-qualification.sql",
+          "sha256": "20ac316ed1ee9d3b6c2d9b8345b1769c6578594cd0ff2fa96c8b0e29c578a26a"
+        },
+        {
+          "path": "apps/api/database/006-admin-login.sql",
+          "sha256": "e543e64b8288d5f835fab079c158f0e1ea8fd7a0fa531675322c4f99f464a77d"
+        },
+        {
+          "path": "apps/api/database/007-social-sharing.sql",
+          "sha256": "69e1e52019fe086ec7e4ee0d96582d6c50b0119ce8e1240dbb09118655fea91e"
+        },
+        {
+          "path": "apps/api/database/008-endless-score-counters.sql",
+          "sha256": "fb54ec2a862bb4763ef925991226f976626d9b1481fa2fc3f440d31e13586580"
+        },
+        {
+          "path": "apps/api/database/009-simple-scoring.sql",
+          "sha256": "a037cfea43b036abc2e1a6ae85cf46ac328e8e694a0450e21fc6707683b077be"
+        },
+        {
+          "path": "apps/api/database/010-user-avatar.sql",
+          "sha256": "8fa2e8d9c4707d7ec22488626cbc231be676adc902511cb918b7af522c8225c3"
+        },
+        {
+          "path": "apps/api/database/011-device-binding.sql",
+          "sha256": "ee48a566d3d14c5c656a72569cc1fd3bd7f71a71f29f6f6127fb8ee851fc80dd"
+        },
+        {
+          "path": "apps/api/package.json",
+          "sha256": "e1154d6431fd1e953e66a6a78a332d1fcf0e818de88cd9e17ed2127ccd9b0606"
+        },
+        {
+          "path": "apps/api/pnpm-lock.yaml",
+          "sha256": "422cfd87ff3209312bf9b9600da98b6be09353a809160a7fccae99d308606b32"
+        },
+        {
+          "path": "apps/api/src/admin-auth.ts",
+          "sha256": "4078cbe213f0649cf8e3c64730085aa0089f46c451629402d8310329f573c356"
+        },
+        {
+          "path": "apps/api/src/admin-login-store.ts",
+          "sha256": "164f8886129ef2d491ea6e3d5107a9993be76be6bc57e505fbd9ed4fea707f43"
+        },
+        {
+          "path": "apps/api/src/app.ts",
+          "sha256": "61bb091f5cb185c143c796a5b78d6fc3af55ee6294a19a37547e3c8c9b985a6f"
+        },
+        {
+          "path": "apps/api/src/avatar-storage.ts",
+          "sha256": "2343326161a1e6a3b3d44195a04205aa275a41a24e8b9647aed2346bb9e21260"
+        },
+        {
+          "path": "apps/api/src/avatar-upload-store.ts",
+          "sha256": "a22cc1e1f0f9a6210af8aa4c8c35685112f79dc5225c2c8b16a96442f5638179"
+        },
+        {
+          "path": "apps/api/src/avatar.ts",
+          "sha256": "8e1cce0c098eeffd81be4f4304100ac42996df222aace5d68d4d211d3a220186"
+        },
+        {
+          "path": "apps/api/src/cos-avatar-storage.ts",
+          "sha256": "b49e93af0cafd0b202da8b481464ec1334a5ab77e33001a0ca5ff3611126fb76"
+        },
+        {
+          "path": "apps/api/src/domain.ts",
+          "sha256": "b805a2dbb76346c75a3688553c0a0fa6925042a1865f5a5b3e208ca225adbf98"
+        },
+        {
+          "path": "apps/api/src/main.ts",
+          "sha256": "82a90859f2d3aa08de601a7e15cced4cf818588a7e97be796572eb90d2d1efb6"
+        },
+        {
+          "path": "apps/api/src/migrate.ts",
+          "sha256": "15d75c5aa6bc3304558da8c7967e9cb4f1b0e32eed516cd417105cd1d6bf13e2"
+        },
+        {
+          "path": "apps/api/src/rokid.ts",
+          "sha256": "d2afc5ead201469ccc3cafd081ff9d75dbdad40398416e47e551f6c869e6c35d"
+        },
+        {
+          "path": "apps/api/src/store.ts",
+          "sha256": "daad703de7fb7c4884609565f6ef97d07d32aac6fd9ace16dffa6ca00a97f631"
+        },
+        {
+          "path": "apps/api/src/tickets.ts",
+          "sha256": "16e671a73a5ed0bc13e1255a56231dca7f575cfd82670f899c58318fb303fe27"
+        },
+        {
+          "path": "apps/api/src/wechat.ts",
+          "sha256": "5e5f06b70297f724a3ea1c5f2b598df5ebb333ab2e4ce68e3f0ada66406b3ef8"
+        },
+        {
+          "path": "apps/api/tests/admin-auth.test.ts",
+          "sha256": "6ccab691bf0e3e11650982979d037a8a826b26bd07623e2cc95aa468158dec15"
+        },
+        {
+          "path": "apps/api/tests/app.test.ts",
+          "sha256": "aa532248b321031cab1faec58779511dcfec6db51f04f70dd13622db512ce1b3"
+        },
+        {
+          "path": "apps/api/tests/avatar-http.test.ts",
+          "sha256": "bf4ceb3e5c167b045cc8b5a8389cc09eb997b0bc87127b3a1c04d6b1e49beaac"
+        },
+        {
+          "path": "apps/api/tests/avatar-storage.test.ts",
+          "sha256": "6cb3095343ea20172989f56a58d7164a2fdcf4b32d626eed4f6e915bdd10ebd9"
+        },
+        {
+          "path": "apps/api/tests/avatar.test.ts",
+          "sha256": "f7d64fb48d6c2e5b7662108aee889be8ad4cbbeae8322a6a612cae9179e58289"
+        },
+        {
+          "path": "apps/api/tests/cos-avatar-storage.test.ts",
+          "sha256": "90327b4dd71e3d89d112eb634e3e4b83416fd24df938f5c1e698cc917c6579d9"
+        },
+        {
+          "path": "apps/api/tests/device-binding.test.ts",
+          "sha256": "c640317e758b39c18f80b7f5a88c0cd92aaa25d216712a1e5f3957187d922639"
+        },
+        {
+          "path": "apps/api/tests/endless-score.test.ts",
+          "sha256": "0e64518160d95b73397c78bfa9b143c1de3b1b576808df9486e96ff8cb7858a0"
+        },
+        {
+          "path": "apps/api/tests/integration/admin-leaderboard.test.ts",
+          "sha256": "bfab89f8eaab159a6d824a0c10d485f2ccf2f9a34d47f7dc4d63d931f672b022"
+        },
+        {
+          "path": "apps/api/tests/integration/admin-login.test.ts",
+          "sha256": "17b86afab82c1dfd1e48c4b631a9e80c222748f60b240e39a9d70d7414334de4"
+        },
+        {
+          "path": "apps/api/tests/integration/avatar-upload.test.ts",
+          "sha256": "5a8c89e58caea53093055d0c6252c8d2a5cc10be1eb03e80a3a65ad63aa4b2ad"
+        },
+        {
+          "path": "apps/api/tests/integration/avatars.test.ts",
+          "sha256": "60d9214e7dea35c039441d9cc7beb7033aa23da9e8de0f48bc61606900f12ee9"
+        },
+        {
+          "path": "apps/api/tests/integration/device-binding.test.ts",
+          "sha256": "c8dc5ffcf8eae9649e2d95c08cd5bacfabf4ce0dcc0a1823c08bd3c26d621e0a"
+        },
+        {
+          "path": "apps/api/tests/integration/endless-score.test.ts",
+          "sha256": "74719fde073867909324520590882718d95a92ee8ba67a20b7b1a3090865e418"
+        },
+        {
+          "path": "apps/api/tests/integration/mysql.test.ts",
+          "sha256": "64438fa09d31f91938348751263f6d9716b676b64e1e70f486c658a9e83da435"
+        },
+        {
+          "path": "apps/api/tests/integration/redis.test.ts",
+          "sha256": "e47a8af071c5c522742af74867ff63c3dbd627bd04d9c40ee7ce5672e8106f26"
+        },
+        {
+          "path": "apps/api/tests/integration/referrals.test.ts",
+          "sha256": "8393968ee054c025b7d75579dec4894fcdf843a63f9c2b20d25a1f05ed5fc4bf"
+        },
+        {
+          "path": "apps/api/tests/integration/social.test.ts",
+          "sha256": "824e34faada92a7e64a453e75d7028dd203f2e650e0b35aed67adb34d5f6070e"
+        },
+        {
+          "path": "apps/api/tests/rokid.test.ts",
+          "sha256": "9efced1be0a75b38dbd304364a98f6887043ac041cb9155bf9f3e2ea1fd6b5ba"
+        },
+        {
+          "path": "apps/api/tests/social.test.ts",
+          "sha256": "59d6f6adbfb544d377be5f7277c62d4ebd68db2844aba0c326d10903624f4191"
+        },
+        {
+          "path": "apps/api/tests/support/admin-memory.ts",
+          "sha256": "659a2bc39c455eba8ef2a2e836d5766dda8d78be2f87e0a960a247bcad311d2b"
+        },
+        {
+          "path": "apps/api/tests/support/avatar-upload-memory.ts",
+          "sha256": "bd925d8b0b963854bbf6c2f048ea141587be76383081734d35f88fbfe8ee38e9"
+        },
+        {
+          "path": "apps/api/tests/support/memory.ts",
+          "sha256": "eb13fccf2c5ea031e076aeb25f8e35b7b013db89dd11ba59492da20815b85937"
+        },
+        {
+          "path": "apps/api/tests/wechat.test.ts",
+          "sha256": "0c8abe8e7c8301e419161ebc1edeb64e5b811a9c7dd6e0ff9eae8149fa601542"
+        },
+        {
+          "path": "apps/api/tests/week.test.ts",
+          "sha256": "446d37f944f838b386ed602a8e6a6314917b0f793264f49a2f7dec4eb329adca"
+        },
+        {
+          "path": "apps/api/tsconfig.json",
+          "sha256": "7ad5575dc01eee8656ac20033aa989521a37d213661216898eadf177e08a815a"
+        },
+        {
+          "path": "apps/miniprogram/README.md",
+          "sha256": "7ad5a5b58cfde74aac31f7dd9b54737ee5841611e0c2f2bc7353f93d79571f82"
+        },
+        {
+          "path": "apps/miniprogram/app.js",
+          "sha256": "dad19e28e9da4f4ca0ccd1aed7086229e4f3efd2f4f3a4079fd7b32febe6f280"
+        },
+        {
+          "path": "apps/miniprogram/app.json",
+          "sha256": "5bef84f39ff075aed96e6c375d5c2575b3a1a1f3280d5c5ea3425b7d2b7fbf4c"
+        },
+        {
+          "path": "apps/miniprogram/app.wxss",
+          "sha256": "434b8b32546d3d0d6db93f38b3b8665fadf644eae82c52b56353d8fd131c04f6"
+        },
+        {
+          "path": "apps/miniprogram/assets/arrow-right.LICENSE.txt",
+          "sha256": "b740a1d46122672da62833e97f7e7c8a13fa85cbc7445b584b297cc00dde93db"
+        },
+        {
+          "path": "apps/miniprogram/assets/arrow-right.png",
+          "sha256": "5215d91742d0be1ea7a1a282d039a5292af18c2e40fcbd3b12aac926651faaf8"
+        },
+        {
+          "path": "apps/miniprogram/assets/maya-programmer.png",
+          "sha256": "cf3255335f0192351b6f148ea7a494d866d94a95abcb32e41698d16d81ef20a4"
+        },
+        {
+          "path": "apps/miniprogram/package.json",
+          "sha256": "4374c3b8079a5792d209c99a493734c4ba75a725ceb852a24c3fc2be64d1e678"
+        },
+        {
+          "path": "apps/miniprogram/pages/admin/login.js",
+          "sha256": "44db3199263818fda0724bf87201b95a6a6c27b5fa4caf28116dce481d0c14e6"
+        },
+        {
+          "path": "apps/miniprogram/pages/admin/login.json",
+          "sha256": "94f74bc8194dfda2c5017ed4fc7cfb3809e8b66bf67bc5633fd3eff6dba768d8"
+        },
+        {
+          "path": "apps/miniprogram/pages/admin/login.wxml",
+          "sha256": "d9043a5782254ff8f102f286cdac832594b81c385df4a2a3c5ddf457c84b8130"
+        },
+        {
+          "path": "apps/miniprogram/pages/admin/login.wxss",
+          "sha256": "e7414c35d15d56ab6260ef4aa03352add5da65323fb66113949eebe22a437a63"
+        },
+        {
+          "path": "apps/miniprogram/pages/index/index.js",
+          "sha256": "d5175fdbfc20a1b5cd817f6c6e76434395aa59545c2ef1cf30f819ee847cc76a"
+        },
+        {
+          "path": "apps/miniprogram/pages/index/index.json",
+          "sha256": "26527ac405f0aced6b16ed44521a75429ce82e462d1aff2944bf2d1c1b0da135"
+        },
+        {
+          "path": "apps/miniprogram/pages/index/index.wxml",
+          "sha256": "8a2d3cf500ce6abb35b843643474af736c4c4d686d289cbc6ce4af5181d9c9aa"
+        },
+        {
+          "path": "apps/miniprogram/pages/index/index.wxss",
+          "sha256": "1c56ef863c5f77097235188fef42d900134a5c13663e97b338c9a7f241089d36"
+        },
+        {
+          "path": "apps/miniprogram/pages/personal/index.js",
+          "sha256": "e4016557c8a4a29a43997739b66a6c105c15f36843f58416d6cfff9b7fc01b96"
+        },
+        {
+          "path": "apps/miniprogram/pages/personal/index.json",
+          "sha256": "040cc06da4bb91a16a80e39999f1bc4a8700a58c608281c0208461e92d3b4c50"
+        },
+        {
+          "path": "apps/miniprogram/pages/personal/index.wxml",
+          "sha256": "2308fe3715b2ba6407717385a6d3cdc2f286907ec19790cb64ddd03f1a3758aa"
+        },
+        {
+          "path": "apps/miniprogram/pages/personal/index.wxss",
+          "sha256": "5d449615e8b06e11c15a1c40aec5685601728509c06ab5e5dee0cd1c3d7737cb"
+        },
+        {
+          "path": "apps/miniprogram/pages/share/index.js",
+          "sha256": "733939c5ad7200432283edca483129235c9d54627a5fc8dcf5d1588902c13a40"
+        },
+        {
+          "path": "apps/miniprogram/pages/share/index.json",
+          "sha256": "5b070ff68ecd02622c166658bfb4c8964cd8370c7e48fc52bfc31217d1c41b72"
+        },
+        {
+          "path": "apps/miniprogram/pages/share/index.wxml",
+          "sha256": "b3ed00fbb9d9199c8bf9b4dc462dd99b0991e4b3fed3ba1d4e9e926b52e9bf40"
+        },
+        {
+          "path": "apps/miniprogram/pages/share/index.wxss",
+          "sha256": "ecc1451455754a6cee274fcfc04045cf5ba42ec489e887deca7ab4141b7e5198"
+        },
+        {
+          "path": "apps/miniprogram/project.config.json",
+          "sha256": "ed67152d0dc252d8542fe0d8a8a5d959958023886727f662e80c4a3899e6cf26"
+        },
+        {
+          "path": "apps/miniprogram/scripts/check.js",
+          "sha256": "881ee60898e3722ddc9c3c089407ece52dc661c9ab0cf492060a9d45e2af6b59"
+        },
+        {
+          "path": "apps/miniprogram/sitemap.json",
+          "sha256": "28374624c64c987cea03840f3c526f3b90b43974f3aa18a5146e1a0f67c97930"
+        },
+        {
+          "path": "apps/miniprogram/tests/admin-login.test.js",
+          "sha256": "84c98ef11544c9ed8947c775ce81e41d3a44aee43327b9a9e5c1d044c5a57523"
+        },
+        {
+          "path": "apps/miniprogram/tests/binding.test.js",
+          "sha256": "77ae294ded27707bf6d64aad5cebc672dbd4a58379736aabcce42e4f8aecee3c"
+        },
+        {
+          "path": "apps/miniprogram/tests/helpers.js",
+          "sha256": "2f57bbba2ea7af023734653e6cc39edfb221ba5b9252cb9542a9d3db1abbed69"
+        },
+        {
+          "path": "apps/miniprogram/tests/home-personal-best.test.js",
+          "sha256": "89dbd5ac6f15bcc15758bd8f854c38842ac78954fa55270a24191b1b0fe5bc41"
+        },
+        {
+          "path": "apps/miniprogram/tests/invites.test.js",
+          "sha256": "e4786628c52429b55e7392f1946d2950b72e8e5da522aa3bbdb2c70ff77ade89"
+        },
+        {
+          "path": "apps/miniprogram/tests/layout.test.js",
+          "sha256": "6ff9373f2f97a4a55f3bf4ec0b493efc128196f35e96e3e652a807f8e19a9113"
+        },
+        {
+          "path": "apps/miniprogram/tests/leaderboard.test.js",
+          "sha256": "e2051b14985a3bc6656d99240cc4886062e18e65ac9c175782a2e4fc08ac9200"
+        },
+        {
+          "path": "apps/miniprogram/tests/personal.test.js",
+          "sha256": "d88f1c5ad9b6bf05c791d1e7041bc4f584013cc9900c34be940da475eeebd7b3"
+        },
+        {
+          "path": "apps/miniprogram/tests/profile-upload.test.js",
+          "sha256": "b3f414b72832a4d777dc30a067f0236880ee7ddfa12bd35e0484f79b5c680aa2"
+        },
+        {
+          "path": "apps/miniprogram/tests/profile.test.js",
+          "sha256": "f7cf3fbb49844fc7e3f7b3ad89ba357ffaae2a5cbe4cccee1018cb58ba91e583"
+        },
+        {
+          "path": "apps/miniprogram/tests/request.test.js",
+          "sha256": "5520b29fe12cc82f0b3e3356ef9cfc82916ae6ec760312e9ae68888645b12d87"
+        },
+        {
+          "path": "apps/miniprogram/tests/session.test.js",
+          "sha256": "dc382f7f4e3b27d60183bc75f2bfd6da03141ed44e4d1cbed8d435dc4cadb39c"
+        },
+        {
+          "path": "apps/miniprogram/tests/share.test.js",
+          "sha256": "b11dd73654157e39db41eef29133ece9a5352634d445622d30cfb721325fe237"
+        },
+        {
+          "path": "apps/miniprogram/tests/social-api.test.js",
+          "sha256": "1dbbdc648987d4957847421e3f16f05c3a38fafb55f24edd04fd1da9fee3d1b1"
+        },
+        {
+          "path": "apps/miniprogram/utils/admin-auth.js",
+          "sha256": "92e8166958e15deb69a327a3380360206077d5ecbbf4f3daf091bebadca8762c"
+        },
+        {
+          "path": "apps/miniprogram/utils/api.js",
+          "sha256": "a956ab950d31e13be8fd0836fa14c8b4c34231be85a3377e80e2e5ca62dc7ba1"
+        },
+        {
+          "path": "apps/miniprogram/utils/binding-image.js",
+          "sha256": "371e9c4c5a0f2e7bfea805ea5061f3d7d2175673e085c220af8dfed3de34df8b"
+        },
+        {
+          "path": "apps/miniprogram/utils/config.js",
+          "sha256": "8a4a86a39b8b27cee21c920b5454153e33852c68a50a7d120a50b4df3b60eb8c"
+        },
+        {
+          "path": "apps/miniprogram/utils/invites.js",
+          "sha256": "177bac1bb6bf22cebcc70fd4a7c918c09abe39ac4bd11cf1fe92241de2cf1ba2"
+        },
+        {
+          "path": "apps/miniprogram/utils/profile.js",
+          "sha256": "76f59e69ddec9383bf8d779117a3deeb7ce2f4f4f2047ea723a5dab2a4361091"
+        },
+        {
+          "path": "apps/miniprogram/utils/request.js",
+          "sha256": "dab99393e091c8ee4fb6a8d8db9992746ce56acbbaa116dbb8d5fc28861c2f8b"
+        },
+        {
+          "path": "apps/miniprogram/utils/session.js",
+          "sha256": "43a7444acf262def0ab15ff15e726b8d82b961f0f50fa989511bd20c259a8e96"
+        },
+        {
+          "path": "apps/miniprogram/utils/transport.js",
+          "sha256": "5478e9bdc22beb8284a97353788217a56b128efcfd95de61cd70384ed082ab07"
+        },
+        {
+          "path": "compose.test.yml",
+          "sha256": "2f91bcb2609c37ccbfef319d80917cef262f7a836c6694331bcb26fcc28d795d"
+        },
+        {
+          "path": "compose.traefik.yml",
+          "sha256": "5c56202a2b05572c4f8da69922805ff56107c12a985dd353423a3ff35f5b76db"
+        },
+        {
+          "path": "compose.yml",
+          "sha256": "a70f8cac73941e4099f8add1da0c4446ab083c1acfb8f65fe5e947e320937a0f"
+        },
+        {
+          "path": "deploy/README.md",
+          "sha256": "a542b5a205a569c882499cbe616f780ed9003d7af0a9ec572161aa5ef75e61e8"
+        },
+        {
+          "path": "deploy/compose.portainer.yml",
+          "sha256": "1ef377aba1b75d74203688b77d09272cee3555393165d71348a362764499c1f9"
+        },
+        {
+          "path": "docs/brand/README.md",
+          "sha256": "b27f9a8e78e9049b342b05554b4ac1e37360ce11820f2759560be3ecdc9214f0"
+        },
+        {
+          "path": "docs/brand/maya-app-avatar-prompt.txt",
+          "sha256": "e190d2dc5ea74bdadd5b2653ee66d49f6fd622a7256879be4e8552912da0680e"
+        },
+        {
+          "path": "docs/brand/maya-app-avatar.png",
+          "sha256": "cc650ff62746edf2632bd59004d3d3fe3ed3f214a982c597c06ba1ecc7ebcec3"
+        },
+        {
+          "path": "docs/design/README.md",
+          "sha256": "05703efb546816ffabc1a939681887f39c3eeecd6ba67023a6d109727ea6b5bb"
+        },
+        {
+          "path": "docs/design/maya-manufacturing-selected-prompt.txt",
+          "sha256": "fab4428e77ca4a9b62541754cb4fe7010b03df5906f98b99e083ed98ece25aa1"
+        },
+        {
+          "path": "docs/design/maya-manufacturing-selected.png",
+          "sha256": "37282005397f135f2332c463d8dc5b03db2709b15f43f084c2dad2565e0594e2"
+        },
+        {
+          "path": "docs/design/maya-programmer-asset-prompt.txt",
+          "sha256": "bbb3128deec75fbbce98a2887d84562f4e1a0dbf4cb3c59e9503323c87025c9a"
+        },
+        {
+          "path": "scripts/ci/images.mjs",
+          "sha256": "645e7856d13a15172a423d0ec709511f12ae81bdfb27c12c003c3fba897f6efd"
+        },
+        {
+          "path": "scripts/ci/lib.mjs",
+          "sha256": "f943a7efd6a916a0357c50a8cfe1577f9bf5a1aecbcd94ac597156b3ea409522"
+        },
+        {
+          "path": "scripts/ci/redeploy.mjs",
+          "sha256": "a9faa3bd8cb08fbe5b0b41783a44874f6e098349cfda2b05d4db1fc79df82439"
+        },
+        {
+          "path": "scripts/ci/release.test.mjs",
+          "sha256": "d61e40058fb9f963646b4d68de5e6e4bb82b094a68f9ad88a37c196739d4c85b"
+        }
+      ]
+    }
+  ],
+  "privateConfigurationIncluded": false,
+  "verification": {
+    "glassesTests": 220,
+    "apiUnitTests": 126,
+    "databaseIntegrationTests": 46,
+    "miniprogramTests": 171,
+    "adminAndReleaseTests": 51
+  }
+}
