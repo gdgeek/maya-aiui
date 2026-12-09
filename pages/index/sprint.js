@@ -7,11 +7,11 @@ const route = [
   ['tune', 4300],
   ['match', 4250],
   ['verify', 4100],
-  ['lamp-blanket', 4050],
-  ['count', 4000],
+  ['lamp-blanket', 4500],
+  ['strange-01', 4000],
   ['bridge', 3900],
-  ['recall', 3800],
-  ['intro-a01', 3650],
+  ['intro-a01', 3800],
+  ['recall', 3650],
 ];
 
 const catalogGames = new Map(chapters.flatMap(chapter => chapter.games.map(game => [game.id, game])));
@@ -23,7 +23,7 @@ const games = route.map(([id]) => {
 const boss = chapters.find(chapter => chapter.id === 'intro').boss;
 
 export const sprint = {
-  id: 'sprint-02',
+  id: 'sprint-03',
   title: '冲分短局',
   prop: 'star',
   motion: 'dash',
@@ -34,5 +34,8 @@ export const sprint = {
 };
 
 export function sprintProfile(index, isBoss) {
-  return { duration: isBoss ? 10500 : route[index][1], difficulty: 0, tier: 0 };
+  return {
+    duration: isBoss ? 10500 : route[index][1], difficulty: 0, tier: 0,
+    ...(!isBoss && route[index][0] === 'lamp-blanket' ? { openingLesson: 'two-tap' } : {}),
+  };
 }

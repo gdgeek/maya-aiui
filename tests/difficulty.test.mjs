@@ -35,17 +35,18 @@ test('every microgame has three different setups before timing is applied', () =
 });
 
 test('early returns teach the next forms and the endless route reaches every tier', () => {
-  const opener = new Set(sprint.games.map(game => game.id));
   const returnSlots = [2, 5, 8];
   const played = new Map(catalog.map(game => [game.id, new Set()]));
-  for (let blockIndex = 0; blockIndex < 65; blockIndex++) {
+  const intermediateReturns = new Set();
+  for (let blockIndex = 0; blockIndex < 85; blockIndex++) {
     const block = getSprintBlock(blockIndex, 0x8abc1234);
     assert.equal(block.rounds.length, 12);
     assert.equal(new Set(block.rounds.map(game => game.id)).size, 12);
     if (blockIndex >= 1 && blockIndex <= 3) {
-      assert.deepEqual(block.games.map((game, index) => opener.has(game.id) ? index : -1)
-        .filter(index => index >= 0), returnSlots);
       for (const index of returnSlots) {
+        assert.ok(sprint.games.some(game => game.id === block.games[index].id));
+        if (blockIndex < 3) intermediateReturns.add(block.games[index].id);
+        else assert.ok(intermediateReturns.has(block.games[index].id), 'hard returns must have an intermediate lesson first');
         const profile = sprintBlockProfile(blockIndex, index, block.games[index], false);
         assert.equal(profile.tier, blockIndex === 3 ? 2 : 1);
       }

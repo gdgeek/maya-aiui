@@ -1,7 +1,7 @@
 import { GAME_ID } from './config.js';
 import { sessionStamp } from './client.js';
 
-// Submit the complete newly started sprint once it ends; campaign stays local.
+// Submit a complete sprint when it ends. Campaign progress uses its own API.
 // Existing local checkpoints are never imported into a new cloud attempt.
 export function createScoreSession(client, clock = () => Date.now()) {
   let active = null;

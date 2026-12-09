@@ -174,7 +174,7 @@ test('an offline bearer check preserves the queue without trusting the cached id
   offline = false;
   await page.restoreDeviceSession();
   assert.equal(client.pending().runId, 'old-run');
-  assert.equal(page.data.action, '单击开局');
+  assert.equal(page.data.action, '冲分模式');
 });
 
 test('a remote WeChat unlink clears the cached binding and restores the scan entry at startup', async () => {
@@ -204,10 +204,11 @@ test('a valid cached device binding is checked online without rotating its token
   const page = await loadGame({ client, scores: { reset() {} }, identity: () => 'cid_old-device' });
   page.context = {};
   await page.restoreDeviceSession();
-  assert.deepEqual(requests, ['/api/v1/me', '/api/v1/leaderboard']);
+  // The persistent header and cancellable welcome speech have separate reads.
+  assert.deepEqual(requests, ['/api/v1/me', '/api/v1/leaderboard', '/api/v1/leaderboard']);
   assert.equal(client.session().accessToken, 'old-token');
   assert.equal(client.pending().runId, 'old-run');
-  assert.equal(page.data.action, '单击开局');
+  assert.equal(page.data.action, '冲分模式');
   assert.equal(page.data.showBinding, false);
 });
 
@@ -250,10 +251,15 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
     assert.equal(options.headers.Authorization, 'Bearer ' + credential.accessToken);
     if (!bound) return { ok: false, status: 401,
       json: async () => ({ error: { code: 'LOGIN_REQUIRED', message: '该设备凭证已被小程序解绑撤销' } }) };
-    assert.ok(['/api/v1/me', '/api/v1/leaderboard'].includes(path), 'a device ID must not call an anonymous login endpoint');
-    return { ok: true, status: 200, json: async () => path === '/api/v1/me'
-      ? { user, deviceBound: true, rokidBound: false, bound: true }
-      : { period: 'week', items: [], me: null } };
+    const window = { start: new Date(Date.now() - 86400000).toISOString(),
+      end: new Date(Date.now() + 86400000).toISOString() };
+    const responses = {
+      '/api/v1/me': { user, deviceBound: true, rokidBound: false, bound: true },
+      '/api/v1/leaderboard': { period: 'week', items: [], me: null, window },
+      '/api/v1/games/leqi-manufacturing/campaign': { revision: 0, state: null, mutationId: null },
+    };
+    assert.ok(Object.hasOwn(responses, path), 'a device ID must not call an anonymous login endpoint');
+    return { ok: true, status: 200, json: async () => responses[path] };
   };
   const freshClient = () => createGameClient({ origin, storage, fetcher });
   const firstClient = freshClient();
@@ -265,15 +271,14 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
     const page = await loadGame({ client, scores: createScoreSession(client), localStorage: storage,
       identity: () => agentDeviceId, wx: { createCanvasContext: () => ({}) } });
     assert.equal(client.session(), null, 'every Page.onLoad locks an existing device session');
-    page.onReady();
-    await new Promise(resolve => setImmediate(resolve));
+    await page.onReady();
     return page;
   };
   const checks = () => requests.filter(request => request.path === '/api/v1/me').length;
 
   const first = await boot(firstClient);
   assert.equal(first.data.showBinding, false);
-  assert.equal(first.data.action, '单击开局');
+  assert.equal(first.data.action, '冲分模式');
   assert.equal(firstClient.session().accessToken, credential.accessToken);
   assert.deepEqual(firstClient.pending(), pending);
   assert.equal(checks(), 1);
@@ -348,7 +353,7 @@ test('returning from binding hides the scan action and signing out shows it agai
 
   user = { user: { id: '1', nickname: '码鸭玩家' }, accessToken: 'test-token' };
   page.onShow();
-  assert.equal(page.data.action, '单击开局');
+  assert.equal(page.data.action, '冲分模式');
   assert.equal(page.data.showBinding, false);
   assert.equal(page.data.playerNickname, '码鸭玩家');
   assert.equal(page.data.left, '小关 +1 · Boss +3');
@@ -456,24 +461,34 @@ test('rapid repeated start presses allocate only one run while the network is pe
   assert.equal(page.order.length, 12);
 });
 
-test('double-click back goes from the game to help, then start, and exits only from start', async () => {
+test('double-click opens help, help requires a long hold to return home, and home keeps double-click exit', async () => {
   let exits = 0;
   let prevented = 0;
+  const timers = exitTimers();
   const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
-    wx: { exitMiniProgram() { exits++; } } });
+    wx: { exitMiniProgram() { exits++; } }, clock: timers.clock, timers });
   await page.startSprint(0);
+  page.context = {};
   const back = { code: 'Backspace', preventDefault() { prevented++; } };
   page.onKeyUp(back);
   assert.equal(page.phase, 'help');
   assert.equal(page.data.title, '操作说明');
   assert.equal(exits, 0);
   page.onKeyUp(back);
+  assert.equal(page.phase, 'help', 'double-click within help no longer returns home');
+  const confirm = { code: 'GlobalHook', repeat: false, preventDefault() { prevented++; } };
+  page.onKeyDown(confirm);
+  timers.advance(650);
   assert.equal(page.phase, 'ready');
   assert.equal(exits, 0);
+  page.onKeyUp(confirm);
+  page.onKeyUp(back);
+  assert.equal(exits, 0, 'a trailing back from the help hold must not exit home');
+  timers.advance(420);
   page.onKeyUp(back);
   page.onKeyUp(back);
   assert.equal(exits, 1);
-  assert.equal(prevented, 4);
+  assert.equal(prevented, 6, 'raw GlobalHook down remains available to the native touch-wakeup recognizer');
   assert.doesNotThrow(() => page.onUnload());
 });
 
@@ -540,11 +555,296 @@ function exitTimers() {
   };
 }
 
+async function helpGesturePage(t) {
+  const timers = exitTimers(), calls = { taps: 0, timeouts: 0, exits: 0 };
+  const page = await loadGame({ client: { session: () => null, storedSession: () => null },
+    scores: { reset() {}, active: () => null }, clock: timers.clock, timers,
+    wx: { exitMiniProgram(callbacks) { calls.exits++; callbacks.success?.(); callbacks.complete?.(); } } });
+  await page.startSprint(timers.clock());
+  page.context = {};
+  page.phase = 'playing'; page.phaseAt = 100; page.duration = 4000;
+  page.game = { id: 'help-gesture-round', title: '当前计时关', prompt: '原来的操作提示',
+    tap() { calls.taps++; return null; }, timeout() { calls.timeouts++; return false; } };
+  page.roundState = { unchanged: true };
+  page.setData({ title: page.game.title, prompt: page.game.prompt, action: '' });
+  timers.advance(1100);
+  page.showHelp(timers.clock());
+  const snapshot = page.helpReturn, roundState = page.roundState, scoring = page.scoring;
+  const event = code => ({ code, repeat: false, preventDefault() {} });
+  function confirm(code = 'Enter') {
+    page.onKeyDown(event(code)); page.onKeyUp(event(code));
+  }
+  t.after(() => { if (!page.unloaded) page.onUnload(); });
+  return { page, timers, calls, snapshot, roundState, scoring, event, confirm };
+}
+
+test('a completed semantic Enter short press resumes immediately and a later back reopens help', async t => {
+  const f = await helpGesturePage(t);
+  f.confirm('Enter');
+  assert.equal(f.page.phase, 'playing', 'matching Enter release continues without a settle timer');
+  assert.equal(f.page.helpReturn, null); assert.equal(f.timers.active.size, 0);
+  f.timers.advance(200);
+  f.page.onKeyDown(f.event('Backspace')); f.page.onKeyUp(f.event('Backspace'));
+  assert.equal(f.page.phase, 'help', 'gameplay back keeps its existing open-help behavior after continuation');
+  const reopened = f.page.helpReturn;
+  f.timers.advance(1000);
+  assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, reopened);
+  assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0); assert.equal(f.calls.exits, 0);
+  assert.equal(f.page.scoring, f.scoring); assert.equal(f.page.roundState, f.roundState);
+});
+
+test('two distinct rapid raw help contacts and a trailing host back stay in help', async t => {
+  const f = await helpGesturePage(t);
+  f.confirm('GlobalHook'); f.timers.advance(160); f.confirm('GlobalHook');
+  assert.equal(f.page.phase, 'help'); assert.equal(f.calls.exits, 0);
+  assert.equal(f.timers.active.size, 0, 'raw contacts never schedule semantic short continuation');
+  f.page.onKeyDown(f.event('Backspace')); f.page.onKeyUp(f.event('Backspace'));
+  assert.equal(f.page.phase, 'help'); assert.equal(f.calls.exits, 0);
+  f.timers.advance(1000);
+  assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, f.snapshot);
+  assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+});
+
+test('a physical help short press resumes on matching release with its full duration excluded from game time', async t => {
+  const f = await helpGesturePage(t);
+  const pausedElapsed = f.snapshot.openedAt - f.snapshot.phaseAt;
+  f.page.onKeyDown(f.event('Enter'));
+  f.timers.advance(100);
+  assert.equal(f.page.phase, 'help', 'confirm down starts hold detection rather than immediately continuing');
+  f.page.onKeyUp(f.event('Enter'));
+  assert.equal(f.page.phase, 'playing'); assert.equal(f.page.helpReturn, null);
+  assert.equal(f.timers.clock() - f.page.phaseAt, pausedElapsed,
+    'resume must use the matching release time, not the original confirm press time');
+  assert.equal((f.timers.clock() - f.page.phaseAt) / f.page.duration, 0.25);
+  assert.equal(f.page.roundState, f.roundState); assert.equal(f.page.scoring, f.scoring);
+  assert.equal(f.page.data.title, '当前计时关'); assert.equal(f.page.data.prompt, '原来的操作提示');
+  assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0); assert.equal(f.timers.active.size, 0);
+  f.timers.advance(420);
+  assert.equal(f.page.phase, 'playing'); assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+});
+
+test('a semantic Enter short press continues help independently of the gameplay GlobalHook input channel', async t => {
+  const f = await helpGesturePage(t);
+  f.page.inputCode = 'GlobalHook';
+  f.confirm('GlobalHook');
+  assert.equal(f.timers.active.size, 0, 'raw temple contact must not queue short continuation');
+  f.confirm('Enter');
+  assert.equal(f.page.phase, 'playing'); assert.equal(f.page.inputCode, 'GlobalHook');
+  assert.equal(f.timers.active.size, 0);
+  assert.equal(f.timers.clock() - f.page.phaseAt, 1000);
+  assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+});
+
+test('a help hold returns home once at 650 ms and cannot exit or start a game on release', async t => {
+  for (const code of ['Enter', 'GlobalHook']) await t.test(code, async child => {
+    const f = await helpGesturePage(child);
+    f.page.onKeyDown(f.event(code));
+    f.timers.advance(649);
+    assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, f.snapshot);
+    assert.equal(f.calls.exits, 0); assert.equal(f.calls.taps, 0);
+    f.page.onKeyDown({ ...f.event(code), repeat: true });
+    f.timers.advance(1);
+    assert.equal(f.page.phase, 'ready'); assert.equal(f.calls.exits, 0);
+    assert.equal(f.page.helpReturn, null); assert.equal(f.timers.active.size, 0);
+    assert.equal(f.page.scoring, f.scoring); assert.equal(f.page.roundState, f.roundState);
+    // Keep holding beyond the suppression interval: no release means the
+    // original long gesture still owns any host-generated back events.
+    f.timers.advance(1000);
+    f.page.onKeyDown({ ...f.event(code), repeat: true });
+    f.page.onKeyUp(f.event('Backspace'));
+    assert.equal(f.page.phase, 'ready'); assert.equal(f.calls.exits, 0);
+    f.page.onKeyUp(f.event(code));
+    f.page.onKeyUp(f.event('Backspace'));
+    f.timers.advance(419);
+    f.page.onKeyUp(f.event('Backspace'));
+    assert.equal(f.calls.exits, 0, 'all trailing back events remain suppressed for 420 ms after matching release');
+    assert.equal(f.page.phase, 'ready'); assert.equal(f.page.scoring, f.scoring);
+    assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+    f.timers.advance(1);
+    f.page.onKeyUp(f.event('Backspace'));
+    assert.equal(f.calls.exits, 1, 'a later intentional home double-click still exits normally');
+  });
+});
+
+test('native touch wakeup is intercepted synchronously in help and returns home only once', async t => {
+  const f = await helpGesturePage(t);
+  let intercepted = 0, returns = 0;
+  const returnToStart = f.page.returnToStart;
+  f.page.returnToStart = function (...args) {
+    assert.equal(intercepted, 1, 'preventDefault must run before the host can process the wakeup');
+    returns++;
+    return returnToStart.apply(this, args);
+  };
+  const wakeup = { keyword: 'clickAiAssist', preventDefault() { intercepted++; } };
+  f.page.onVoiceWakeup(wakeup);
+  assert.equal(intercepted, 1); assert.equal(returns, 1);
+  assert.equal(f.page.phase, 'ready'); assert.equal(f.page.helpReturn, null);
+  f.page.onVoiceWakeup(wakeup);
+  assert.equal(intercepted, 1, 'the completed help gesture must not capture wakeups on the home screen');
+  assert.equal(returns, 1);
+  assert.equal(f.calls.exits, 0); assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+});
+
+test('the measured instantaneous GlobalHook pair followed 830 ms later by assistant returns help home without early continuation', async t => {
+  const f = await helpGesturePage(t);
+  let rawIntercepted = 0;
+  const rawContact = { ...f.event('GlobalHook'), preventDefault() { rawIntercepted++; } };
+  f.page.onKeyDown(rawContact); f.page.onKeyUp(rawContact);
+  assert.equal(rawIntercepted, 0, 'raw contact must reach the firmware long-press recognizer');
+  assert.equal(f.page.phase, 'help'); assert.equal(f.timers.active.size, 0);
+  f.timers.advance(420);
+  assert.equal(f.page.phase, 'help', 'raw contact release must not resume before the firmware recognizes a long press');
+  f.timers.advance(410);
+  assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, f.snapshot);
+  let intercepted = 0;
+  f.page.onVoiceWakeup({ keyword: 'assistant', preventDefault() { intercepted++; } });
+  assert.equal(intercepted, 1); assert.equal(f.page.phase, 'ready'); assert.equal(f.page.helpReturn, null);
+  for (const code of ['Enter', 'GlobalHook']) {
+    f.page.onKeyDown(f.event(code)); f.page.onKeyUp(f.event(code));
+  }
+  f.page.onKeyUp(f.event('Backspace'));
+  assert.equal(f.page.phase, 'ready'); assert.equal(f.page.scoring, f.scoring); assert.equal(f.page.roundState, f.roundState);
+  f.timers.advance(419);
+  f.page.onKeyDown(f.event('Enter')); f.page.onKeyUp(f.event('Enter'));
+  f.page.onKeyUp(f.event('Backspace'));
+  assert.equal(f.page.phase, 'ready'); assert.equal(f.calls.exits, 0);
+  assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+  f.timers.advance(1);
+  f.page.onKeyUp(f.event('Backspace'));
+  assert.equal(f.calls.exits, 1, 'the protection window must not disable later intentional home exit');
+});
+
+test('assistant is recognized only inside the 1750 ms window following actual GlobalHook contact', async t => {
+  for (const age of [0, 1750, 1751]) await t.test(`${age} ms`, async child => {
+    const f = await helpGesturePage(child);
+    f.confirm('GlobalHook'); f.timers.advance(age);
+    let intercepted = 0;
+    f.page.onVoiceWakeup({ keyword: 'assistant', preventDefault() { intercepted++; } });
+    assert.equal(intercepted, age <= 1750 ? 1 : 0);
+    assert.equal(f.page.phase, age <= 1750 ? 'ready' : 'help');
+    assert.equal(f.calls.exits, 0); assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+  });
+});
+
+test('generic assistant without current help contact cannot navigate or cancel a held semantic Enter press', async t => {
+  for (const contact of ['none', 'stale', 'previous-help']) await t.test(contact, async child => {
+    const f = await helpGesturePage(child);
+    if (contact !== 'none') f.confirm('GlobalHook');
+    if (contact === 'stale') f.timers.advance(1751);
+    if (contact === 'previous-help') {
+      f.page.resumeFromHelp(f.timers.clock());
+      f.page.showHelp(f.timers.clock());
+    }
+    const snapshot = f.page.helpReturn;
+    let intercepted = 0;
+    f.page.onVoiceWakeup({ keyword: 'assistant', preventDefault() { intercepted++; } });
+    assert.equal(intercepted, 0); assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, snapshot);
+    f.page.onKeyDown(f.event('Enter'));
+    f.page.onVoiceWakeup({ keyword: 'assistant', preventDefault() { intercepted++; } });
+    assert.equal(intercepted, 0); assert.equal(f.timers.active.size, 1);
+    assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, snapshot);
+    f.page.onKeyUp(f.event('Enter'));
+    assert.equal(f.page.phase, 'playing'); assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+    assert.equal(f.timers.active.size, 0);
+    f.page.onVoiceWakeup({ keyword: 'assistant', preventDefault() { intercepted++; } });
+    assert.equal(intercepted, 0); assert.equal(f.page.phase, 'playing');
+    assert.equal(f.calls.exits, 0);
+  });
+});
+
+test('native touch wakeup cancels a held or released raw help contact without a later action', async t => {
+  for (const stage of ['held', 'released']) await t.test(stage, async child => {
+    const f = await helpGesturePage(child);
+    const code = 'GlobalHook';
+    f.page.onKeyDown(f.event(code));
+    f.timers.advance(100);
+    const stale = [...f.timers.active.values()].map(timer => timer.callback);
+    assert.equal(stale.length, 1);
+    if (stage === 'released') f.page.onKeyUp(f.event(code));
+    assert.equal(f.timers.active.size, stage === 'held' ? 1 : 0);
+    assert.equal(f.page.phase, 'help');
+    let intercepted = 0;
+    f.page.onVoiceWakeup({ keyword: 'clickAiAssist', preventDefault() { intercepted++; } });
+    assert.equal(intercepted, 1); assert.equal(f.page.phase, 'ready');
+    assert.equal(f.timers.active.size, 0); assert.equal(f.page.helpReturn, null);
+    assert.equal(f.page.scoring, f.scoring); assert.equal(f.page.roundState, f.roundState);
+    if (stage === 'held') f.page.onKeyUp(f.event(code));
+    f.page.onKeyUp(f.event('Backspace'));
+    assert.equal(f.calls.exits, 0, 'a trailing host back must not turn a help return into an app exit');
+    stale.forEach(callback => callback()); f.timers.advance(1000);
+    assert.equal(f.page.phase, 'ready'); assert.equal(f.timers.active.size, 0);
+    assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0); assert.equal(f.calls.exits, 0);
+    assert.equal(f.page.scoring, f.scoring); assert.equal(f.page.roundState, f.roundState);
+  });
+});
+
+test('spoken wake words in help are not captured and do not cancel a held semantic Enter press', async t => {
+  const f = await helpGesturePage(t);
+  f.page.onKeyDown(f.event('Enter'));
+  let intercepted = 0;
+  for (const keyword of ['乐奇', 'Hi Rokid', 'other-test-wake-word', undefined]) {
+    f.page.onVoiceWakeup({ keyword, preventDefault() { intercepted++; } });
+    assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, f.snapshot);
+    assert.equal(f.timers.active.size, 1);
+  }
+  assert.equal(intercepted, 0);
+  f.page.onKeyUp(f.event('Enter'));
+  assert.equal(f.page.phase, 'playing'); assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+  assert.equal(f.timers.active.size, 0);
+});
+
+test('native touch wakeup is left to the host outside visible live help', async t => {
+  for (const phase of ['ready', 'cue', 'playing', 'sprintResult', 'hidden', 'unloaded']) await t.test(phase, async child => {
+    const f = await helpGesturePage(child);
+    if (phase === 'hidden') f.page.onHide();
+    else if (phase === 'unloaded') f.page.onUnload();
+    else f.page.phase = phase;
+    const expectedPhase = f.page.phase;
+    let intercepted = 0;
+    f.page.onVoiceWakeup({ keyword: 'clickAiAssist', preventDefault() { intercepted++; } });
+    assert.equal(intercepted, 0); assert.equal(f.page.phase, expectedPhase);
+    assert.equal(f.page.helpReturn, f.snapshot); assert.equal(f.timers.active.size, 0);
+    assert.equal(f.calls.exits, 0); assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0);
+  });
+});
+
+test('hiding or unloading help cancels held semantic or raw gestures and ignores callbacks already dispatched by the host', async t => {
+  const gestures = [['Enter', 'held'], ['GlobalHook', 'held'], ['GlobalHook', 'released']];
+  for (const action of ['hide', 'unload']) for (const [code, stage] of gestures) await t.test(`${action} ${code} ${stage}`, async child => {
+    const f = await helpGesturePage(child);
+    f.page.onKeyDown(f.event(code));
+    const stale = [...f.timers.active.values()].map(timer => timer.callback);
+    assert.equal(stale.length, 1);
+    if (stage === 'released') {
+      f.timers.advance(100);
+      f.page.onKeyUp(f.event(code));
+    }
+    f.timers.advance(100);
+    if (action === 'hide') f.page.onHide(); else f.page.onUnload();
+    assert.equal(f.timers.active.size, 0); assert.ok(f.timers.cleared.includes(0));
+    f.timers.advance(1000); stale.forEach(callback => callback());
+    assert.equal(f.page.phase, 'help'); assert.equal(f.page.helpReturn, f.snapshot);
+    assert.equal(f.calls.taps, 0); assert.equal(f.calls.timeouts, 0); assert.equal(f.calls.exits, 0);
+    if (action === 'hide') {
+      f.page.onKeyUp(f.event(code));
+      f.page.onShow();
+      assert.equal(f.page.phase, 'help', 'returning to the foreground requires a fresh gesture');
+      stale.forEach(callback => callback());
+      assert.equal(f.page.phase, 'help');
+      f.confirm();
+      assert.equal(f.page.phase, 'playing');
+      assert.equal(f.timers.clock() - f.page.phaseAt, 1000);
+    }
+  });
+});
+
 async function exitPage() {
   const timers = exitTimers(), requests = [], navigations = [];
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+  const page = await loadGame({ client: { session: () => null, storedSession: () => null },
+    scores: { reset() {}, active: () => null },
     wx: { exitMiniProgram(callbacks) { requests.push(callbacks); }, navigateTo(options) { navigations.push(options); } },
     clock: timers.clock, timers });
+  page.showHome(timers.clock());
   return { page, timers, requests, navigations };
 }
 
@@ -959,16 +1259,19 @@ test('passing a real 11-microgame block shows one point per microgame and three 
   assert.equal(body.score, 14); assert.equal(body.cleared, 12); assert.equal(body.bossCleared, 1); assert.equal(body.attempted, 13);
 });
 
-test('new local records use a separate namespace and retain old weighted storage without comparing scores', async () => {
+test('new local records retain older routes and weighted storage without comparing different openings', async () => {
   const oldBest = 'leqi-score-best-v2', oldSprint = 'leqi-sprint-02-endless-best';
+  const oldRouteKey = 'leqi-sprint-02-endless-best-cleared-boss-v1';
+  const oldRoute = JSON.stringify({ points: 14, splits: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14] });
   const weighted = JSON.stringify({ points: 7035, splits: [100, 230, 7035] });
-  const entries = new Map([[oldBest, '9999'], [oldSprint, weighted]]);
+  const entries = new Map([[oldBest, '9999'], [oldSprint, weighted], [oldRouteKey, oldRoute]]);
   const localStorage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) };
   const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null }, localStorage });
-  assert.equal(page.best, 0); assert.equal(page.sprintRecord.points, 0);
+  assert.equal(page.sprintRecord.points, 0);
   await page.startSprint(0);
   page.scoring = { points: 2, attempted: 2, cleared: 2, bossCleared: 0, combo: 2, maxCombo: 2, perfects: 0 };
   page.sprintSplits = [1, 2]; page.showSprintResult(1000, 'defeat');
-  assert.equal(JSON.parse(entries.get('leqi-sprint-02-endless-best-cleared-boss-v1')).points, 2);
+  assert.equal(JSON.parse(entries.get('leqi-sprint-03-endless-best-cleared-boss-v1')).points, 2);
   assert.equal(entries.get(oldSprint), weighted); assert.equal(entries.get(oldBest), '9999');
+  assert.equal(entries.get(oldRouteKey), oldRoute);
 });

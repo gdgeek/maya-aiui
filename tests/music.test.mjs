@@ -56,7 +56,7 @@ test('one lazy decoder keeps a round loop running through feedback and the next 
   music.setTrack('boss');
   assert.equal(created(), 1);
   assert.equal(audio.stops, 1);
-  assert.equal(audio.src, '/assets/music/boss.wav');
+  assert.equal(audio.src, '/assets/music/boss.ogg');
   audio.emit('Canplay');
   assert.equal(audio.plays, 2);
 });
@@ -186,6 +186,7 @@ test('the clear fanfare plays once, remains ended after resume, and later music 
   const { audio, music } = audioFixture();
   music.setTrack('clear');
   music.resume();
+  assert.equal(audio.src, '/assets/music/clear.wav');
   audio.emit('Canplay');
   assert.equal(audio.loop, false);
   audio.emit('Ended');
@@ -194,9 +195,36 @@ test('the clear fanfare plays once, remains ended after resume, and later music 
   music.setTrack('clear');
   assert.equal(audio.plays, 1);
   music.setTrack('result');
+  assert.equal(audio.src, '/assets/music/result.ogg');
   assert.equal(audio.loop, true);
   audio.emit('Canplay');
   assert.equal(audio.plays, 2);
+});
+
+test('all seven local loops use mono Ogg/Opus assets while original WAV composition sources remain available', async () => {
+  const tracks = ['menu', 'workshop', 'arcade', 'shuffle', 'rush', 'boss', 'result'];
+  const { audio, music } = audioFixture();
+  music.resume();
+  let encodedBytes = 0, originalBytes = 0;
+  for (const track of tracks) {
+    music.setTrack(track);
+    assert.equal(audio.src, `/assets/music/${track}.ogg`);
+    assert.equal(audio.loop, true);
+    const encoded = await readFile(new URL(`../assets/music/${track}.ogg`, import.meta.url));
+    const original = await readFile(new URL(`../assets/music/${track}.wav`, import.meta.url));
+    assert.equal(encoded.toString('ascii', 0, 4), 'OggS');
+    const header = encoded.indexOf('OpusHead');
+    assert.ok(header >= 0 && header < 64, `${track} begins with an Opus identification header`);
+    assert.equal(encoded[header + 9], 1, `${track} retains one audio channel`);
+    assert.equal(encoded.readUInt32LE(header + 12), 48000, `${track} uses a supported Opus input sample rate`);
+    assert.equal(original.toString('ascii', 0, 4), 'RIFF');
+    assert.ok(encoded.length < original.length / 8, `${track} replaces PCM with compact offline audio`);
+    encodedBytes += encoded.length;
+    originalBytes += original.length;
+  }
+  assert.ok(encodedBytes < 1024 * 1024, 'all looping music leaves room for code and effects within the package budget');
+  assert.ok(encodedBytes < originalBytes / 8);
+  music.destroy();
 });
 
 test('music remains optional when the runtime has no audio player or cannot create one', () => {

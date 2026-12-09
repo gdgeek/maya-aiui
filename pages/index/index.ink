@@ -1,11 +1,13 @@
 <script setup>
 import { chapters } from './catalog.js';
-import { getBlock, getChapter, advanceCheckpoint, retryCheckpoint, restoreCampaign, roundProfile, START_LIVES } from './campaign-state.js';
+import { getBlock, getChapter, reachedFurther, advanceCampaignRound, restoreCampaign, roundProfile, START_LIVES } from './campaign-state.js';
 import { drawProp } from './catalog-art.js';
 import { roundRandom } from './round-order.js';
 import { freshScore, restoreScore, scoreWin, scoreLoss } from './score-run.js';
 import { sprint } from './sprint.js';
 import { getSprintBlock, sprintBlockProfile, sprintBlockVariant, sprintBlockProgress } from './sprint-course.js';
+import { createSprintCueState, sprintCueDuration } from './sprint-cue.js';
+import { createCampaignSession, campaignBound } from '../../network/campaign-session.js';
 import { paceDelta, pickSprintFocus, readSprintRecord, recordSprint } from './sprint-record.js';
 import { switchScan } from './switch-scan.js';
 import { gameClient, sessionStamp } from '../../network/client.js';
@@ -14,6 +16,9 @@ import { createScoreSession } from '../../network/score-session.js';
 import { createMusicPlayer, musicTrackForState } from './music.js';
 import { createAnnouncer } from './announcer.js';
 import { startupWeeklyFeedback, resultWeeklyFeedback } from './weekly-feedback.js';
+import { createWeeklyRankHeader } from './weekly-rank-header.js';
+import { drawHud } from './hud.js';
+import { drawNetworkModal } from './network-modal.js';
 
 const canvasWidth = 344;
 const canvasHeight = 91;
@@ -25,11 +30,14 @@ const firstCueTime = 520;
 const resultTime = 650;
 const failureTime = 1250;
 const celebrationTime = 1550;
+const startupTimeout = 6500;
+const helpExitTailDuration = 420;
+const helpHoldDuration = 650;
+const helpTouchWakeWindow = 1750;
 const foreground = '#ffffff';
 const mid = '#b8b8b8';
 const dim = '#666666';
 const panelFill = '#181818';
-const bestKey = 'leqi-score-best-cleared-boss-v1';
 const sprintBestKey = `leqi-${sprint.id}-endless-best-cleared-boss-v1`;
 const checkpointKey = 'leqi-campaign-v2';
 const sprintRecordRoute = { endless: true };
@@ -50,14 +58,6 @@ function now() {
   return typeof performance !== 'undefined' && typeof performance.now === 'function'
     ? performance.now()
     : Date.now();
-}
-
-function readBest(key) {
-  try {
-    return Math.max(0, Number(localStorage.getItem(key)) || 0);
-  } catch {
-    return 0;
-  }
 }
 
 function sprintStorageKey(userId = gameClient.session()?.user.id) {
@@ -90,6 +90,12 @@ function lifeHearts(lives, capacity) {
     index < remaining ? '/assets/heart-full.svg' : '/assets/heart-empty.svg');
 }
 
+function campaignRecordLabel(record) {
+  const { loop, chapter, offset } = record;
+  const reached = offset === getChapter(chapters, record).games.length ? 'Boss' : `第${offset + 1}小关`;
+  return `最远 ${loop}周目${chapter + 1}章 · ${reached}`;
+}
+
 function readCheckpoint() {
   try {
     const raw = JSON.parse(localStorage.getItem(checkpointKey));
@@ -109,7 +115,7 @@ function readCheckpoint() {
   }
 }
 
-function displayLayout(withIdentity = false, action = '') {
+function displayLayout(withIdentity = false, action = '', secondaryLabel = '') {
   const viewport = typeof window === 'undefined' ? {} : window;
   const viewportWidth = Number(viewport.innerWidth) || 448;
   const viewportHeight = Number(viewport.innerHeight) || 150;
@@ -126,9 +132,22 @@ function displayLayout(withIdentity = false, action = '') {
   return {
     boardSize: `width:${width}px;height:${height}px;`,
     hudSize: `width:${hudWidth}px;`,
-    topInset: `padding-top:${top}px;`,
-    actionLabelStyle: withIdentity && action
-      ? `font-size:${Math.min(17, Math.max(1, Math.floor(width / 2 / Array.from(action).length)))}px;` : '',
+    headerWidth: hudWidth,
+    headerHeight: reserved,
+    headerSize: `width:${hudWidth}px;height:${reserved}px;`,
+    stageCanvasWidth: hudWidth + 16,
+    stageCanvasHeight: reserved + height + 12,
+    stageCanvasSize: `width:${hudWidth + 16}px;height:${reserved + height + 12}px;`,
+    boardLeft: 8 + (hudWidth - width) / 2,
+    boardTop: reserved + 6,
+    boardScale: width / canvasWidth,
+    boardOverlayStyle: `position:absolute;left:${8 + (hudWidth - width) / 2}px;top:${reserved + 6}px;width:${width}px;height:${height}px;`,
+    topInset: `padding-top:${Math.max(0, top - 6)}px;`,
+    screenFrameSize: `width:${hudWidth + 16}px;height:${reserved + height + 12}px;top:${Math.max(0, top - 6)}px;`,
+    actionLabelStyle: (withIdentity || secondaryLabel) && action
+      ? `font-size:${Math.min(secondaryLabel ? 15 : 17, Math.max(1, Math.floor(width * (secondaryLabel ? 0.32 : 0.5) / Array.from(action).length)))}px;` : '',
+    secondaryLabelStyle: secondaryLabel
+      ? `font-size:${Math.min(15, Math.max(1, Math.floor(width * 0.37 / Array.from(secondaryLabel).length)))}px;` : '',
   };
 }
 
@@ -291,29 +310,47 @@ function drawAction(ctx, selection) {
 export default {
   data: {
     title: '码鸭制造',
-    prompt: '冲分短局',
+    prompt: '',
     left: '',
     right: '',
     playerNickname: '',
+    playerWeeklyRank: '',
+    helpSingleHint: '',
     actionLabelStyle: '',
+    secondaryLabelStyle: '',
+    showScreenFrame: true,
+    screenFrameSize: 'width:318px;height:153px;top:1px;',
     hearts: ['/assets/heart-full.svg', '/assets/heart-full.svg', '/assets/heart-full.svg'],
     pose: 'avatar-portrait',
-    action: '单击开局',
+    networkTitle: '',
+    networkStatus: '',
+    action: '',
     showBinding: false,
+    showChoices: false,
+    secondaryLabel: '',
+    secondaryAction: '',
     homeIndex: 0,
     boardSize: 'width:302px;height:80px;',
     hudSize: 'width:302px;',
+    headerWidth: 302,
+    headerHeight: 61,
+    headerSize: 'width:302px;height:61px;',
+    stageCanvasWidth: 318,
+    stageCanvasHeight: 153,
+    stageCanvasSize: 'width:318px;height:153px;',
+    boardLeft: 8,
+    boardTop: 67,
+    boardScale: 302 / 344,
+    boardOverlayStyle: 'position:absolute;left:8px;top:67px;width:302px;height:80px;',
     topInset: 'padding-top:7px;',
-    accountAvailable: true,
+    accountAvailable: false,
   },
 
   onLoad(query) {
     this.inputCode = query?.input === 'GlobalHook' || query?.input === 'Enter' ? query.input : null;
-    this.launchMode = query?.mode === 'campaign' ? 'campaign' : 'sprint';
     gameClient.lockLinkedSession();
     this.checkpoint = readCheckpoint();
     this.saveCheckpoint(this.checkpoint, this.checkpoint.scoring);
-    this.best = readBest(bestKey);
     this.sprintRecord = loadSprintRecord();
     this.phase = 'ready';
     this.unloaded = false;
@@ -322,14 +359,40 @@ export default {
     this.exitRequested = false;
     this.exitRetryTimer = null;
     this.exitExpiryTimer = null;
+    this.helpHold = null;
+    this.helpContactAt = null;
+    this.helpExitKey = null;
+    this.ignoreHelpTailUntil = 0;
     this.presentationTarget = null;
     this.frame = null;
+    this.hudLayoutFrame = null;
+    this.hudLayoutPending = false;
     this.sounds = {};
     this.music = createMusicPlayer();
     this.announcer = createAnnouncer({ onSpeakingChange: speaking => this.music.setSpeaking?.(speaking) });
     this.scores = createScoreSession(gameClient);
+    this.campaigns = createCampaignSession(gameClient, {
+      storage: typeof localStorage === 'undefined' ? undefined : localStorage,
+      onStatus: status => {
+        this.campaignSaveLabel = ({ loading: '读取云进度…', saving: '正在保存进度',
+          saved: '进度已保存', pending: '进度待同步', conflict: '进度已更新，请回首页续玩' })[status] || '';
+        if (this.visible && this.mode === 'campaign' && ['cue', 'playing', 'result'].includes(this.phase)) {
+          this.setData({ right: this.campaignSaveLabel });
+          if (this.context) this.paint(now());
+        }
+      },
+    });
+    this.headerRankDirty = false;
+    this.weeklyRankHeader = createWeeklyRankHeader(gameClient, { onChange: label => {
+      this.setData({ playerWeeklyRank: label }, () => {
+        if (this.visible && !this.unloaded && this.context) this.paint(now());
+      });
+    } });
     this.ownerStamp = sessionStamp(gameClient.session());
     this.deviceRecovery = null;
+    this.startupRequest = null;
+    this.startupManaged = false;
+    this.offline = false;
     this.cloudMessage = '';
     this.weeklyIntroOwner = '';
     this.weeklyIntroDone = false;
@@ -344,6 +407,9 @@ export default {
     this.visible = true;
     const owner = sessionStamp(gameClient.session());
     if (owner !== this.ownerStamp) {
+      this.campaigns.close();
+      this.campaignOwner = null;
+      this.campaignRecord = null;
       this.cancelWeeklyWelcome();
       this.announcer.cancel();
       this.weeklyIntroDone = false;
@@ -353,7 +419,16 @@ export default {
       this.scores.reset();
       this.sprintRecord = loadSprintRecord();
       this.hiddenAt = undefined;
-      if (this.context) this.showHome(now());
+      if (this.context && (!this.startupManaged || this.phase !== 'ready')) this.showHome(now());
+    }
+    if (this.context && this.startupManaged && this.phase === 'ready') {
+      this.hiddenAt = undefined;
+      this.music.resume();
+      if (this.entering) {
+        this.paint(now());
+        this.queueFrame();
+      } else this.loadStartup();
+      return;
     }
     this.syncIdentityHeader(true);
     if (this.hiddenAt !== undefined) {
@@ -383,17 +458,23 @@ export default {
 
   onReady() {
     this.context = wx.createCanvasContext('repair-board');
-    this.syncIdentityHeader(true);
-    this.restoreDeviceSession();
-    this.showHome(now());
-    console.log('[signal] ready');
+    this.startupManaged = true;
+    console.log('[signal] ready release-1.0.30');
+    return this.loadStartup();
   },
 
   onHide() {
+    this.campaigns.sync().catch(() => {});
     this.visible = false;
+    this.cancelHelpInput();
+    this.helpContactAt = null;
+    this.helpExitKey = null;
+    this.ignoreHelpTailUntil = 0;
+    this.cancelStartup();
     this.cancelWeeklyWelcome();
     this.announcer.cancel();
     this.cancelDeviceRecovery();
+    this.weeklyRankHeader.suspend();
     this.hiddenAt = now();
     this.keyHeld = false;
     this.stopFrame();
@@ -403,7 +484,11 @@ export default {
 
   onUnload() {
     this.unloaded = true;
+    this.cancelHelpInput();
+    this.cancelStartup();
     this.cancelExitIntent();
+    this.weeklyRankHeader.destroy();
+    this.campaigns.close();
     this.exitPending = null;
     if (this.mode === 'sprint' && this.scoring?.attempted > 0 && this.scores.active()) {
       // A normal page exit ends the run; hiding it only pauses. Persist the
@@ -417,18 +502,37 @@ export default {
     this.music.destroy();
     for (const sound of Object.values(this.sounds)) sound.destroy();
     this.context = null;
+    this.frameCanvas = null;
+    this.frameContext = null;
   },
 
   onKeyDown(event) {
     const code = event.code;
+    if (this.data.networkTitle) {
+      if (['Enter', 'GlobalHook', 'ArrowUp', 'Backspace'].includes(code)) event.preventDefault();
+      return;
+    }
+    if (code === 'Backspace' && this.visible && this.phase === 'help') {
+      event.preventDefault();
+      this.cancelHelpInput();
+      return;
+    }
     if (code === 'ArrowUp' && this.visible && this.data.accountAvailable) {
       event.preventDefault();
       if (!event.repeat) this.openAccount();
       return;
     }
     if (code !== 'Enter' && code !== 'GlobalHook') return;
+    if (this.visible && this.context && this.phase === 'help') {
+      if (code === 'Enter') event.preventDefault();
+      if (!event.repeat && (!this.helpHold || (code === 'Enter' && this.helpHold.code === 'GlobalHook'))) {
+        this.startHelpPress(now(), code);
+      }
+      return;
+    }
     event.preventDefault();
     if (!this.visible || !this.context || event.repeat || this.keyHeld) return;
+    if (this.phase === 'ready' && (this.helpExitKey || now() < this.ignoreHelpTailUntil)) return;
     if (this.inputCode && code !== this.inputCode) return;
     this.inputCode = code;
     this.keyHeld = true;
@@ -436,21 +540,54 @@ export default {
   },
 
   onKeyUp(event) {
-    if (event.code === 'Backspace' && this.visible) {
+    const code = event.code;
+    if (code === 'Enter' || code === 'GlobalHook') {
+      if (this.visible && this.phase === 'help') {
+        if (code === 'Enter') event.preventDefault();
+        if (this.helpHold?.code === code) this.releaseHelpPress(now());
+        return;
+      }
       event.preventDefault();
-      if (this.phase === 'ready') this.exitGame();
-      else if (this.phase === 'help') this.returnToStart();
+      if (code === this.inputCode) this.keyHeld = false;
+      if (this.helpExitKey === code) {
+        this.helpExitKey = null;
+        this.ignoreHelpTailUntil = now() + helpExitTailDuration;
+      }
+      return;
+    }
+    if (this.data.networkTitle && ['ArrowUp', 'Backspace'].includes(code)) {
+      event.preventDefault();
+      return;
+    }
+    if (code === 'Backspace' && this.visible) {
+      event.preventDefault();
+      if (this.phase === 'ready') {
+        if (!this.helpExitKey && now() >= this.ignoreHelpTailUntil) this.exitGame();
+      } else if (this.phase === 'help') {
+        this.cancelHelpInput();
+        this.keyHeld = false;
+      }
       else this.showHelp(now());
       return;
     }
-    if (event.code === 'ArrowUp' && this.data.accountAvailable) { event.preventDefault(); return; }
-    if (event.code !== 'Enter' && event.code !== 'GlobalHook') return;
+    if (code === 'ArrowUp' && this.data.accountAvailable) event.preventDefault();
+  },
+
+  onVoiceWakeup(event) {
+    if (!this.visible || this.unloaded || this.phase !== 'help') return;
+    const time = now();
+    // Some hosts give both voice and touch wakeup the generic name
+    // "assistant". A recent temple contact identifies the touch gesture.
+    const touch = event.keyword === 'clickAiAssist' ||
+      (event.keyword === 'assistant' && this.helpContactAt !== null && time - this.helpContactAt <= helpTouchWakeWindow);
+    if (!touch) return;
     event.preventDefault();
-    if (event.code === this.inputCode) this.keyHeld = false;
+    this.helpExitKey = this.helpHold?.code ?? null;
+    this.returnFromHelpHold(time, 'touch-wakeup');
   },
 
   exitGame() {
-    if (!this.visible || this.unloaded || this.phase !== 'ready' || this.exitIntent || this.exitPending) return;
+    if (!this.visible || this.unloaded || this.data.networkTitle || this.phase !== 'ready' || this.exitIntent || this.exitPending) return;
     const intent = { expiresAt: now() + 2000, attempts: 0, retryReady: false, sawCurrent: false };
     this.exitIntent = intent;
     this.exitRequested = true;
@@ -528,9 +665,24 @@ export default {
   },
 
   showHelp(time) {
-    if (this.phase === 'ready' || this.phase === 'help') return;
+    if (this.data.networkTitle || this.phase === 'ready' || this.phase === 'help') return;
     this.cancelExitIntent();
-    this.helpReturn = { phase: this.phase, phaseAt: this.phaseAt, openedAt: time, data: { ...this.data } };
+    const roundHelp = ['cue', 'playing', 'result'].includes(this.phase) && this.game && this.roundState;
+    const prompt = roundHelp
+      ? this.phase === 'result' ? (!this.hit && this.failureHint) || this.instruction || this.game.prompt
+        : this.data.prompt || this.instruction || this.game.prompt
+      : '单击继续 · 长按回开始页';
+    let diagram = null;
+    if (roundHelp) {
+      const progress = this.phase === 'cue' ? 0 : this.phase === 'result' ? this.finalProgress || 0
+        : Math.max(0, Math.min(1, (time - this.phaseAt) / this.duration));
+      // Some compound games prepare their visual state while drawing. Give
+      // help its own copy so its illustration cannot alter the paused round.
+      try { diagram = { game: this.game, state: JSON.parse(JSON.stringify(this.roundState)), progress }; } catch {}
+    }
+    const data = Object.fromEntries(['title', 'prompt', 'left', 'right', 'hearts', 'pose', 'action',
+      'showBinding', 'showChoices', 'secondaryLabel', 'secondaryAction', 'homeIndex', 'accountAvailable', 'helpSingleHint'].map(key => [key, this.data[key]]));
+    this.helpReturn = { phase: this.phase, phaseAt: this.phaseAt, openedAt: time, data, diagram };
     this.cancelWeeklyWelcome();
     this.cancelDeviceRecovery();
     this.announcer.cancel();
@@ -538,23 +690,70 @@ export default {
     this.phase = 'help';
     this.phaseAt = time;
     this.keyHeld = false;
-    this.setData({ title: '操作说明', prompt: '单击作答 · 单击选亮框',
-      left: '帮助', right: '双击回开始页', hearts: [], pose: 'avatar-portrait',
-      action: '单击继续本局', showBinding: false, homeIndex: 0, accountAvailable: false });
-    this.syncIdentityHeader();
+    this.helpContactAt = null;
+    this.setData({ title: roundHelp ? this.game.title : '操作说明', prompt,
+      left: this.mode === 'campaign' && this.campaignRecord ? campaignRecordLabel(this.campaignRecord) : '玩法说明',
+      right: '长按回开始页', hearts: [], pose: 'avatar-portrait',
+      helpSingleHint: '单击继续本局', action: '', showBinding: false, showChoices: false,
+      secondaryLabel: '', secondaryAction: '', homeIndex: 0, accountAvailable: false });
+    this.syncIdentityHeader(true);
     this.syncMusic();
-    this.paint(time);
+    // Keep presenting the frozen diagram: native composition can clear a
+    // submitted frame even after the setData completion callback.
+    this.queueFrame();
+  },
+
+  cancelHelpInput() {
+    if (this.helpHold) clearTimeout(this.helpHold.timer);
+    this.helpHold = null;
+  },
+
+  startHelpPress(time, code) {
+    this.music.unlock();
+    if (code === 'GlobalHook') this.helpContactAt = time;
+    this.cancelHelpInput();
+    const saved = this.helpReturn;
+    const hold = { code, startedAt: time, timer: null };
+    hold.timer = setTimeout(() => {
+      if (this.helpHold !== hold || !this.visible || this.unloaded || this.phase !== 'help' || this.helpReturn !== saved) return;
+      this.helpExitKey = code;
+      this.returnFromHelpHold(now());
+    }, helpHoldDuration);
+    this.helpHold = hold;
+  },
+
+  releaseHelpPress(time) {
+    const hold = this.helpHold;
+    if (!hold) return;
+    this.cancelHelpInput();
+    if (time - hold.startedAt >= helpHoldDuration) {
+      this.returnFromHelpHold(time);
+      return;
+    }
+    // GlobalHook can be an instantaneous contact notification even before a
+    // physical long press. Only Enter confirms a completed short tap.
+    if (hold.code !== 'Enter') return;
+    console.log('[signal] help continue');
+    this.resumeFromHelp(time);
+  },
+
+  returnFromHelpHold(time, source = 'hold') {
+    this.ignoreHelpTailUntil = time + helpExitTailDuration;
+    console.log(`[signal] help home ${source}`);
+    this.returnToStart();
   },
 
   resumeFromHelp(time) {
+    this.cancelHelpInput();
     this.cancelExitIntent();
+    this.stopFrame();
     const saved = this.helpReturn;
     if (!saved) { this.showHome(time); return; }
     this.helpReturn = null;
     this.phase = saved.phase;
     this.phaseAt = saved.phaseAt + Math.max(0, time - saved.openedAt);
     this.setData(saved.data);
-    this.syncIdentityHeader();
+    this.syncIdentityHeader(true);
     this.syncMusic();
     if (this.phase === 'sprintResult') {
       if (this.sprintUserId) this.setData({ right: this.cloudMessage });
@@ -567,25 +766,31 @@ export default {
   },
 
   returnToStart() {
+    this.cancelHelpInput();
     this.cancelExitIntent();
+    this.stopFrame();
     if (this.mode === 'sprint' && this.scoring?.attempted > 0 && this.scores.active()) {
       this.scores.finish({ ...this.scoring }).catch(() => {});
     }
     this.scores.reset();
+    this.campaigns.sync().catch(() => {});
+    if (this.mode !== 'campaign') this.campaigns.close();
+    this.campaignOwner = null;
     this.resultSerial = (this.resultSerial || 0) + 1;
     this.cancelDeviceRecovery();
     this.announcer.cancel();
+    if (this.startupManaged && !this.offline) return this.loadStartup();
     this.showHome(now());
     this.restoreDeviceSession();
     if (this.deviceRecovery) this.showHome(now());
   },
 
   playPress(time, chooseHighlight = true) {
+    if (this.data.networkTitle) return;
     this.music.unlock();
     if (this.phase === 'help') this.resumeFromHelp(time);
     else if (this.phase === 'ready' || this.phase === 'sprintResult') {
-      if (chooseHighlight && this.data.showBinding && this.data.homeIndex === 1) this.openAccount();
-      else if (this.phase === 'ready' && this.launchMode === 'campaign') this.enterBlock(time);
+      if (chooseHighlight && this.data.showChoices && this.data.homeIndex === 1) this.pressSecondary();
       else this.startSprint(time);
     } else if (['checkpoint', 'defeat', 'bossFailed', 'chapterClear', 'campaignClear'].includes(this.phase)) {
       this.enterBlock(time);
@@ -604,6 +809,87 @@ export default {
   cancelDeviceRecovery() {
     this.deviceRecovery?.abort();
     this.deviceRecovery = null;
+  },
+
+  cancelStartup() {
+    if (!this.startupRequest) return;
+    const request = this.startupRequest;
+    this.startupRequest = null;
+    request.abort();
+    gameClient.lockLinkedSession();
+  },
+
+  showNetwork(status) {
+    this.networkAt = now();
+    this.setData({ networkTitle: '码鸭正在接线', networkStatus: status, accountAvailable: false,
+      playerNickname: '' });
+    if (this.context) this.paint(this.networkAt);
+    this.queueFrame();
+  },
+
+  async syncStartup(signal) {
+    const owner = await this.confirmStoredBinding(signal);
+    if (signal.aborted || !campaignBound(owner)) return null;
+    this.setData({ networkStatus: '同步战役和周榜…' });
+    const [campaign, board] = await Promise.all([
+      this.campaigns.preload(signal),
+      gameClient.leaderboard('week', signal),
+    ]);
+    if (signal.aborted || sessionStamp(gameClient.session()) !== sessionStamp(owner)) throw new Error('账号已变化');
+    return { campaign, board, owner: sessionStamp(owner) };
+  },
+
+  async loadStartup() {
+    if (!this.visible || this.unloaded || this.startupRequest || this.entering) return;
+    this.cancelExitIntent();
+    this.cancelWeeklyWelcome();
+    this.cancelDeviceRecovery();
+    this.announcer.cancel();
+    this.phase = 'ready';
+    const saved = gameClient.storedSession();
+    if (!saved || !gameClient.configured()) {
+      this.offline = Boolean(saved && !gameClient.session());
+      this.showHome(now());
+      return;
+    }
+
+    const controller = new AbortController();
+    this.startupRequest = controller;
+    this.showNetwork('核对微信绑定…');
+    const timeout = setTimeout(() => controller.abort(), startupTimeout);
+    const canceled = new Promise((_, reject) => {
+      controller.signal.addEventListener('abort', () => reject(new Error('网络连接超时')), { once: true });
+    });
+    let welcome = null;
+    try {
+      const loaded = await Promise.race([this.syncStartup(controller.signal), canceled]);
+      if (this.startupRequest !== controller) return;
+      if (loaded) {
+        const feedback = this.weeklyRankHeader.prime(loaded.board);
+        if (!feedback) throw new Error('本周名次读取失败');
+        if (!this.weeklyIntroDone || this.weeklyIntroOwner !== loaded.owner) welcome = feedback.text;
+        this.weeklyIntroOwner = loaded.owner;
+        this.weeklyIntroDone = true;
+        this.weeklyIntroLabel = feedback.label;
+        this.setData({ playerWeeklyRank: feedback.label });
+      }
+      this.campaignRecord = loaded?.campaign.state ?? null;
+      this.offline = false;
+    } catch {
+      if (this.startupRequest !== controller) return;
+      this.offline = Boolean(gameClient.storedSession());
+      if (this.offline) gameClient.lockLinkedSession();
+      this.setData({ playerWeeklyRank: '' });
+      this.campaignRecord = null;
+    } finally {
+      clearTimeout(timeout);
+      controller.abort();
+      if (this.startupRequest === controller) this.startupRequest = null;
+    }
+    this.ownerStamp = sessionStamp(gameClient.session());
+    this.sprintRecord = loadSprintRecord(this.offline ? null : gameClient.session()?.user.id);
+    this.showHome(now());
+    if (welcome) this.announcer.say(welcome);
   },
 
   cancelWeeklyWelcome() {
@@ -671,35 +957,64 @@ export default {
     return Boolean(this.deviceRecovery || ((saved?.deviceBound || saved?.rokidBound) && !gameClient.session()));
   },
 
+  refreshHeaderRank() {
+    if (!this.visible || this.startupRequest || this.offline) return;
+    const force = this.headerRankDirty;
+    this.headerRankDirty = false;
+    this.weeklyRankHeader.refresh({ force });
+  },
+
   syncIdentityHeader(force = false) {
-    const current = gameClient.session();
+    if (this.data.networkTitle) return;
+    this.refreshHeaderRank();
+    const current = this.offline ? null : gameClient.session();
     const nickname = current ? current.user.nickname || '微信玩家' : '';
-    if (!force && nickname === this.data.playerNickname && this.identityAction === this.data.action) return;
+    const showScreenFrame = !['cue', 'playing', 'result'].includes(this.phase);
+    if (!force && nickname === this.data.playerNickname && this.identityAction === this.data.action
+      && this.identitySecondary === this.data.secondaryLabel
+      && this.identityHelpHint === this.data.helpSingleHint && showScreenFrame === this.data.showScreenFrame) return;
     this.identityAction = this.data.action;
-    this.setData({ playerNickname: nickname, ...displayLayout(Boolean(nickname), this.data.action) });
+    this.identitySecondary = this.data.secondaryLabel;
+    this.identityHelpHint = this.data.helpSingleHint;
+    const layout = displayLayout(Boolean(nickname || this.data.helpSingleHint), this.data.action,
+      this.data.showChoices ? this.data.secondaryLabel : '');
+    if (layout.stageCanvasWidth !== this.data.stageCanvasWidth || layout.stageCanvasHeight !== this.data.stageCanvasHeight) {
+      this.hudLayoutPending = true;
+    }
+    const help = this.phase === 'help' ? this.helpReturn : null;
+    this.setData({ playerNickname: nickname, showScreenFrame, ...layout }, () => {
+      // Help is intentionally static. Its only frame must follow the actual
+      // native view update, including updates whose Canvas size stays equal.
+      // A stale commit must never repaint a help screen that has been closed.
+      if (help && this.helpReturn === help && this.phase === 'help'
+        && this.visible && !this.unloaded && this.context) this.paint(now());
+    });
+  },
+
+  async confirmStoredBinding(signal) {
+    const saved = gameClient.storedSession();
+    if (!saved || signal.aborted) return null;
+    const agentDeviceId = getAgentDeviceId();
+    if (!saved.deviceBound || saved.agentDeviceId !== agentDeviceId) {
+      gameClient.clearSession();
+      return null;
+    }
+    gameClient.lockLinkedSession();
+    return gameClient.confirmDeviceSession(agentDeviceId, signal);
   },
 
   async restoreDeviceSession() {
-    if (this.launchMode === 'campaign' || this.deviceRecovery || !gameClient.configured()
+    if (this.offline || this.startupRequest || this.deviceRecovery || !gameClient.configured()
       || (gameClient.session() && this.phase !== 'ready')) return;
     const saved = gameClient.storedSession();
     // A public device ID never grants a session. Only an existing bearer can
     // restore this installation; missing/expired credentials need a fresh scan.
     if (!saved) return;
-    const owner = sessionStamp(saved);
-    gameClient.lockLinkedSession();
     const controller = new AbortController();
     this.deviceRecovery = controller;
     const { signal } = controller;
     try {
-      const agentDeviceId = getAgentDeviceId();
-      const current = gameClient.storedSession();
-      if (signal.aborted || sessionStamp(current) !== owner) return;
-      if (!current?.deviceBound || current.agentDeviceId !== agentDeviceId) {
-        gameClient.clearSession();
-        return;
-      }
-      await gameClient.confirmDeviceSession(agentDeviceId, signal);
+      await this.confirmStoredBinding(signal);
     } catch { /* Cached credentials stay private; a local game is available. */ }
     finally {
       if (this.deviceRecovery === controller) {
@@ -717,43 +1032,92 @@ export default {
   },
 
   showHome(time) {
+    this.cancelHelpInput();
     this.helpReturn = null;
-    const campaign = this.launchMode === 'campaign';
-    const checking = this.accountAccessBlocked();
-    const bound = Boolean(gameClient.session()) && !checking;
-    const showBinding = !campaign && !checking && !bound;
+    const checking = !this.offline && this.accountAccessBlocked();
+    const bound = !this.offline && Boolean(gameClient.session()) && !checking;
+    const campaign = bound && campaignBound(gameClient.session());
+    const showBinding = !this.offline && !checking && !bound;
     this.phase = 'ready';
     this.phaseAt = time;
     this.syncMusic();
     this.setData({
-      action: campaign || bound ? '单击开局' : '单机开局',
-      showBinding, homeIndex: 0, accountAvailable: !checking, pose: 'avatar-portrait',
+      networkTitle: '', networkStatus: '',
+      action: bound ? '冲分模式' : '单机开局',
+      helpSingleHint: '',
+      showBinding, showChoices: true,
+      secondaryLabel: this.offline ? '重试连接' : campaign ? '战役模式' : checking ? '正在验证绑定' : '扫码绑定微信',
+      secondaryAction: this.offline ? 'retry' : campaign ? 'campaign' : 'bind',
+      homeIndex: 0, accountAvailable: !this.offline && !checking, pose: 'avatar-portrait',
       title: '码鸭制造',
-      prompt: campaign ? '战役' : showBinding ? '冲分短局 · 单击选亮框' : '冲分短局',
-      left: campaign ? `${chapters.length} 个大关` : '小关 +1 · Boss +3',
-      hearts: lifeHearts(campaign ? this.checkpoint.lives : sprint.lives, campaign ? START_LIVES : sprint.lives),
-      right: campaign ? `第 ${this.checkpoint.loop} 周目`
-        : bound && this.weeklyIntroOwner === sessionStamp(gameClient.session()) && this.weeklyIntroLabel
+      prompt: this.offline ? '连接失败 · 已进入离线模式' : '单击选择亮框',
+      left: campaign && this.campaignRecord ? campaignRecordLabel(this.campaignRecord) : '小关 +1 · Boss +3',
+      hearts: lifeHearts(sprint.lives, sprint.lives),
+      right: bound && this.weeklyIntroOwner === sessionStamp(gameClient.session()) && this.weeklyIntroLabel
           ? this.weeklyIntroLabel : !checking && this.sprintRecord.points ? `纪录 ${this.sprintRecord.points}` : '过关继续',
     });
     this.syncIdentityHeader();
     this.paint(time);
     this.queueFrame();
-    this.loadWeeklyWelcome();
+    if (!this.offline) this.loadWeeklyWelcome();
   },
 
   pressAction() {
-    if (this.data.action && this.visible && this.context) this.playPress(now(), false);
+    if (!this.data.networkTitle && this.data.action && this.visible && this.context) this.playPress(now(), false);
+  },
+
+  pressSecondary() {
+    if (!this.visible || !this.context || this.entering || this.data.networkTitle || !this.data.showChoices) return;
+    if (this.data.secondaryAction === 'retry') this.loadStartup();
+    else if (this.phase === 'ready' && this.data.secondaryAction === 'campaign') this.startCampaign(now());
+    else if ((this.phase === 'ready' || this.phase === 'sprintResult') && this.data.secondaryAction === 'bind') this.openAccount();
+  },
+
+  async startCampaign(time) {
+    if (this.entering || this.data.networkTitle || this.phase !== 'ready') return;
+    if (this.offline || this.accountAccessBlocked() || !campaignBound(gameClient.session())) { this.showHome(time); return; }
+    this.cancelExitIntent();
+    this.cancelWeeklyWelcome();
+    this.announcer.cancel();
+    this.weeklyOutcome = null;
+    this.weeklyOutcomeOwner = '';
+    this.weeklyOutcomeAnnounced = false;
+    this.resultSerial = (this.resultSerial || 0) + 1;
+    this.scores.reset();
+    const owner = sessionStamp(gameClient.session());
+    this.entering = true;
+    this.showNetwork('读取最新战役进度…');
+    try {
+      const progress = await this.campaigns.start();
+      if (!this.visible || this.phase !== 'ready' || sessionStamp(gameClient.session()) !== owner) return;
+      this.campaignOwner = owner;
+      this.checkpoint = progress;
+      this.campaignRecord = progress;
+      this.setData({ networkTitle: '', networkStatus: '' });
+      this.enterBlock(now());
+    } catch (error) {
+      if (this.visible && this.phase === 'ready' && sessionStamp(gameClient.session()) === owner) {
+        this.showHome(now());
+        this.setData({ prompt: '战役进度读取失败，请重试' });
+      }
+    } finally {
+      this.entering = false;
+      if (this.phase === 'ready' && this.data.networkTitle) this.setData({ networkTitle: '', networkStatus: '' });
+      if (this.visible && this.phase === 'ready' && sessionStamp(gameClient.session()) !== owner) this.showHome(now());
+    }
   },
 
   refreshResultActions(time = now(), resetSelection = false) {
     if (this.phase !== 'sprintResult') return;
-    const checking = this.accountAccessBlocked();
-    const showBinding = !checking && !gameClient.session();
-    const reset = resetSelection || showBinding !== this.data.showBinding;
+    const checking = !this.offline && this.accountAccessBlocked();
+    const showBinding = !this.offline && !checking && !gameClient.session();
+    const showChoices = this.offline || showBinding;
+    const reset = resetSelection || showChoices !== this.data.showChoices;
     if (reset) this.phaseAt = time;
-    this.setData({ showBinding, accountAvailable: !checking,
-      action: showBinding ? '再来一局' : '单击再来一局',
+    this.setData({ showBinding, showChoices,
+      secondaryLabel: this.offline ? '重试连接' : showBinding ? '扫码绑定微信' : '',
+      secondaryAction: this.offline ? 'retry' : showBinding ? 'bind' : '', accountAvailable: !this.offline && !checking,
+      action: showChoices ? '再来一局' : '单击再来一局',
       ...(reset ? { homeIndex: 0 } : {}) });
     this.syncIdentityHeader();
     if (this.visible) {
@@ -763,7 +1127,7 @@ export default {
   },
 
   openAccount() {
-    if (!this.data.accountAvailable || this.entering || this.accountAccessBlocked()) return;
+    if (!this.data.accountAvailable || this.entering || this.data.networkTitle || this.accountAccessBlocked()) return;
     this.cancelExitIntent();
     this.music.unlock();
     const entry = this.data.showBinding ? '?entry=bind' : '';
@@ -771,7 +1135,7 @@ export default {
   },
 
   async startSprint(time) {
-    if (this.entering) return;
+    if (this.entering || this.data.networkTitle) return;
     this.cancelExitIntent();
     this.cancelWeeklyWelcome();
     this.announcer.cancel();
@@ -779,19 +1143,24 @@ export default {
     this.weeklyOutcomeOwner = '';
     this.weeklyOutcomeAnnounced = false;
     this.entering = true;
-    const current = this.deviceRecovery ? null : gameClient.session();
+    this.campaigns.close();
+    this.campaignOwner = null;
+    const current = this.offline || this.deviceRecovery ? null : gameClient.session();
     this.cancelDeviceRecovery();
     const owner = sessionStamp(current);
     this.scores.reset();
     this.resultSerial = (this.resultSerial || 0) + 1;
     try {
       if (current) {
-        this.setData({ prompt: '正在连接计分服务…', accountAvailable: false });
+        this.showNetwork('正在连接计分服务…');
         const started = await this.scores.begin(freshScore());
         this.cloudMessage = started ? '本局计入排行榜' : '本局仅保存本地';
-      } else this.cloudMessage = '未绑定 · 本地分';
+      } else this.cloudMessage = this.offline ? '离线 · 本地分' : '未绑定 · 本地分';
     } catch { this.cloudMessage = '离线 · 本地分'; }
-    finally { this.entering = false; }
+    finally {
+      this.entering = false;
+      if (this.data.networkTitle) this.setData({ networkTitle: '', networkStatus: '' });
+    }
     const currentOwner = sessionStamp(gameClient.session());
     this.syncIdentityHeader();
     if (!this.visible || (owner && currentOwner && owner !== currentOwner)) {
@@ -805,13 +1174,14 @@ export default {
     let seed = Math.floor(Math.random() * 0x100000000);
     if (seed === this.sprintSeed) seed = (seed + 1) >>> 0;
     this.sprintSeed = seed;
+    this.sprintCue = createSprintCueState();
     time = now();
     this.mode = 'sprint';
     this.lives = sprint.lives;
     this.scoring = freshScore();
     this.sprintSplits = [];
     this.sprintDelta = null;
-    this.setData({ action: '', showBinding: false, accountAvailable: false });
+    this.setData({ action: '', showBinding: false, showChoices: false, secondaryLabel: '', secondaryAction: '', accountAvailable: false });
     console.log('[signal] mode sprint');
     this.enterSprintBlock(0, time);
   },
@@ -829,8 +1199,11 @@ export default {
     this.cancelExitIntent();
     const previous = this.phase;
     this.mode = 'campaign';
-    this.setData({ action: '', showBinding: false, accountAvailable: false });
+    this.setData({ action: '', showBinding: false, showChoices: false, secondaryLabel: '', secondaryAction: '', accountAvailable: false });
     if (previous === 'ready') console.log('[signal] mode campaign');
+    const position = this.checkpoint;
+    const restartChapter = ['ready', 'defeat', 'bossFailed'].includes(previous);
+    if (restartChapter) this.checkpoint = { ...position, offset: 0, lives: START_LIVES, score: 0, scoring: freshScore() };
     this.run = this.checkpoint;
     this.lives = this.run.lives;
     this.scoring = this.run.scoring;
@@ -844,10 +1217,10 @@ export default {
       title: `第 ${this.run.chapter + 1} 章 · ${chapter.title}`,
       line: chapter.scene,
       prop: chapter.prop,
-      badge: `操作 · ${chapter.focus}`,
+      badge: this.campaignRecord ? campaignRecordLabel(this.campaignRecord) : `操作 · ${chapter.focus}`,
       ms: 1200,
     };
-    if (previous === 'ready' && this.run.loop === 1 && this.run.chapter === 0 && this.run.offset === 0) {
+    if (previous === 'ready' && this.run.loop === 1 && this.run.chapter === 0 && position.offset === 0) {
       console.log('[signal] started');
       this.showScene([...openingScenes, scene], time, (endTime) => this.prepareRound(endTime));
     } else if (!this.run.offset && ['ready', 'chapterClear', 'campaignClear'].includes(previous)) {
@@ -898,7 +1271,8 @@ export default {
     Object.assign(this.roundState, profile);
     this.duration = profile.duration;
     this.instruction = this.game.instruction?.(this.roundState) || this.game.prompt;
-    this.cueDuration = short ? (this.sprintBlockIndex === 0 ? Math.max(450, 700 - this.roundIndex * 50) : 360)
+    if (short && !this.sprintCue) this.sprintCue = createSprintCueState();
+    this.cueDuration = short ? sprintCueDuration(this.sprintCue, this.sprintBlockIndex, this.roundIndex, this.game, profile)
       : this.run.loop === 1 && this.run.chapter === 0 && this.run.offset === 0 && this.roundIndex === 0
         ? firstCueTime : cueTime;
     this.phase = 'cue';
@@ -948,9 +1322,9 @@ export default {
     this.setData({
       title,
       prompt,
-      left: this.chapter.focus,
+      left: `${this.run.loop}周目${this.run.chapter + 1}章 · ${progress}`,
       hearts: lifeHearts(this.lives, START_LIVES),
-      right: meter,
+      right: this.campaignSaveLabel || meter,
       pose,
     });
   },
@@ -970,17 +1344,14 @@ export default {
       this.scoring = reward.state;
       gained = reward.gained;
       title = perfect ? `精准 +${gained} 分` : `+${gained} 分`;
-      if (this.mode === 'campaign' && this.scoring.points > this.best) {
-        this.best = this.scoring.points;
-        try {
-          localStorage.setItem(bestKey, String(this.best));
-        } catch {
-          // A run can continue if this runtime has no storage.
-        }
-      }
     } else {
       this.lives--;
       this.scoring = scoreLoss(this.scoring);
+    }
+    if (this.mode === 'campaign') {
+      const next = advanceCampaignRound(this.run, chapters, this.roundIndex, this.scoring.points,
+        this.lives, this.isBoss, hit);
+      this.saveCheckpoint(next, next.loop === this.run.loop ? this.scoring : freshScore());
     }
     if (this.mode === 'sprint') {
       this.sprintSplits.push(this.scoring.points);
@@ -1004,7 +1375,23 @@ export default {
   },
 
   saveCheckpoint(value, scoring = this.scoring) {
-    this.checkpoint = { ...value, score: scoring.points, scoring, scoreRule: 'cleared-boss-v1' };
+    this.checkpoint = { ...value, score: scoring.points, scoring: { ...scoring }, scoreRule: 'cleared-boss-v1' };
+    if (this.campaignOwner) {
+      if (this.campaignRecord && !reachedFurther(this.checkpoint, this.campaignRecord)) return;
+      this.campaignRecord = { ...this.checkpoint, version: 1 };
+      const owner = this.campaignOwner;
+      this.campaigns.save(this.campaignRecord).catch(error => {
+        if (this.unloaded || !this.visible || this.campaignOwner !== owner) return;
+        if ([401, 403].includes(error.status) || sessionStamp(gameClient.session()) !== owner) {
+          this.campaigns.close();
+          this.campaignOwner = null;
+          this.announcer.cancel();
+          this.showHome(now());
+          this.setData({ prompt: '绑定状态已变化，请重新验证后续玩' });
+        }
+      });
+      return;
+    }
     try {
       localStorage.setItem(checkpointKey, JSON.stringify(this.checkpoint));
     } catch {
@@ -1015,8 +1402,6 @@ export default {
   endBlock(time) {
     if (this.isBoss && this.hit) {
       if (this.mode === 'campaign') {
-        const next = advanceCheckpoint(this.run, chapters, this.scoring.points, this.lives);
-        this.saveCheckpoint(next, next.loop === this.run.loop ? this.scoring : freshScore());
         console.log(`[signal] chapter ${this.chapter.id} cleared`);
       }
       this.celebrate(time);
@@ -1027,12 +1412,10 @@ export default {
       return;
     }
     if (this.isBoss || !this.lives) {
-      this.saveCheckpoint(retryCheckpoint(this.run), freshScore());
       this.showBoundary(this.isBoss ? 'bossFailed' : 'defeat', time);
       if (this.isBoss) console.log(`[signal] chapter ${this.chapter.id} failed`);
       return;
     }
-    this.saveCheckpoint(advanceCheckpoint(this.run, chapters, this.scoring.points, this.lives));
     this.showBoundary('checkpoint', time);
   },
 
@@ -1060,6 +1443,8 @@ export default {
       this.cloudMessage = '正在上传本局…';
       this.scores.finish(this.scoring).then(result => {
         if (this.unloaded || owner !== sessionStamp(gameClient.session()) || serial !== this.resultSerial) return;
+        this.headerRankDirty = true;
+        this.refreshHeaderRank();
         this.weeklyOutcome = result;
         this.weeklyOutcomeOwner = owner;
         const ranked = typeof result?.rank === 'number' && Number.isSafeInteger(result.rank) && result.rank > 0;
@@ -1123,18 +1508,15 @@ export default {
     this.syncMusic();
     const messages = {
       checkpoint: ['到达检查点', `下一关 · 第 ${this.checkpoint.offset + 1} 小关`, '单击继续', 'avatar-portrait'],
-      bossFailed: ['本章未通关', this.failureHint, '单击重新冲分', 'avatar-lose'],
-      defeat: ['挑战中断', this.failureHint, '单击重新冲分', 'avatar-lose'],
+      bossFailed: ['本章未通关', this.failureHint, '单击重打本章', 'avatar-lose'],
+      defeat: ['挑战中断', this.failureHint, '单击重打本章', 'avatar-lose'],
       chapterClear: ['本章通关！', `下一章 · ${getChapter(chapters, this.checkpoint).title} · 提速`, '单击进下一章', 'avatar-win'],
       campaignClear: [`第 ${this.run.loop} 周目通关！`, 'AI：太好了，出事找你。', '单击进入加速周目', 'avatar-win'],
     };
     const [title, prompt, right, pose] = messages[mode];
     this.setData({
       title, prompt, pose, right,
-      left: mode === 'defeat' || mode === 'bossFailed'
-        ? `本局 ${this.scoring.points} · 最高 ${this.best}`
-        : mode === 'campaignClear' ? `本周目 ${this.scoring.points} 分`
-          : `${this.checkpoint.score} 分`,
+      left: campaignRecordLabel(this.campaignRecord || this.checkpoint),
       hearts: lifeHearts(mode === 'defeat' || mode === 'bossFailed' ? this.lives : this.checkpoint.lives, START_LIVES),
     });
     console.log(`[signal] ended ${mode}`);
@@ -1188,19 +1570,26 @@ export default {
   },
 
   queueFrame() {
-    const choosing = (this.phase === 'ready' || this.phase === 'sprintResult') && this.data.showBinding;
+    const choosing = (this.phase === 'ready' || this.phase === 'sprintResult') && this.data.showChoices;
     const animating = ['story', 'cue', 'playing', 'result', 'celebrate'].includes(this.phase);
-    if (!this.visible || this.frame !== null || (!choosing && !animating)) return;
+    const helping = this.phase === 'help';
+    if (!this.visible || this.frame !== null || (!this.data.networkTitle && !choosing && !animating && !helping)) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = null;
       const time = now();
-      this.update(time);
+      // Help redraws its saved state without advancing gameplay or timers.
+      if (this.phase !== 'help' && !this.data.networkTitle) this.update(time);
       this.paint(time);
       this.queueFrame();
     });
   },
 
   stopFrame() {
+    if (this.hudLayoutFrame != null) {
+      cancelAnimationFrame(this.hudLayoutFrame);
+      this.hudLayoutFrame = null;
+      this.hudLayoutPending = true;
+    }
     if (this.frame == null) return;
     cancelAnimationFrame(this.frame);
     this.frame = null;
@@ -1208,10 +1597,52 @@ export default {
 
   paint(time) {
     this.syncIdentityHeader();
-    const ctx = this.context;
-    ctx.clearRect(0, 0, canvasWidth, canvasHeight);
-    if (this.data.action) {
-      const selection = this.data.showBinding ? switchScan(time - this.phaseAt) : null;
+    if (typeof Canvas === 'function' && (!this.frameCanvas
+      || this.frameCanvas.width !== this.data.stageCanvasWidth || this.frameCanvas.height !== this.data.stageCanvasHeight)) {
+      this.frameCanvas = new Canvas(this.data.stageCanvasWidth, this.data.stageCanvasHeight);
+      this.frameContext = this.frameCanvas.getContext('2d');
+    }
+    const ctx = this.frameContext || this.context;
+    // Compose the header and moving game in the same frame.
+    ctx.setTransform?.(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, this.data.stageCanvasWidth, this.data.stageCanvasHeight);
+    if (this.data.networkTitle) {
+      drawNetworkModal(ctx, {
+        width: this.data.stageCanvasWidth, height: this.data.stageCanvasHeight,
+        title: this.data.networkTitle, status: this.data.networkStatus,
+        elapsed: Math.max(0, time - (this.networkAt ?? time)),
+      });
+    } else this.paintGame(ctx, time);
+    ctx.restore();
+    if (this.frameContext) {
+      // Present the complete composed image as one quad.
+      this.context.setTransform?.(1, 0, 0, 1, 0, 0);
+      this.context.drawImage(this.frameCanvas, 0, 0);
+      this.context.flush();
+    } else ctx.flush();
+    if (this.visible && this.hudLayoutPending && this.hudLayoutFrame == null) {
+      this.hudLayoutPending = false;
+      this.hudLayoutFrame = requestAnimationFrame(() => {
+        this.hudLayoutFrame = null;
+        if (this.visible && this.context) this.paint(now());
+      });
+    }
+  },
+
+  paintGame(ctx, time) {
+    ctx.save();
+    ctx.translate(this.data.boardLeft, this.data.boardTop);
+    ctx.scale(this.data.boardScale, this.data.boardScale);
+    if (this.phase === 'help') {
+      const diagram = this.helpReturn?.diagram;
+      if (diagram) diagram.game.draw(ctx, diagram.progress, diagram.state);
+      else symbol(ctx, null);
+    } else if (this.data.action) {
+      const selection = this.data.showChoices ? switchScan(time - this.phaseAt) : null;
       drawAction(ctx, selection);
       if (selection && selection.index !== this.data.homeIndex) this.setData({ homeIndex: selection.index });
     } else if (this.phase === 'cue' || this.phase === 'playing') {
@@ -1237,39 +1668,42 @@ export default {
         : ['bossFailed', 'defeat'].includes(this.phase) ? 'lose' : null;
       symbol(ctx, outcome);
     }
-    ctx.flush();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(8, 6);
+    drawHud(ctx, this.data, {
+      width: this.data.headerWidth, height: this.data.headerHeight,
+      identityRow: Boolean(this.data.playerNickname || this.data.helpSingleHint),
+      help: this.phase === 'help', showWeeklyRank: Boolean(this.data.playerNickname) && this.phase !== 'help',
+      flush: false,
+    });
+    ctx.restore();
+    if (this.data.showScreenFrame) {
+      ctx.strokeStyle = foreground;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, this.data.stageCanvasWidth - 1, this.data.stageCanvasHeight - 1);
+    }
   },
 };
 </script>
 
 <page>
   <view class="stage" style="{{ topInset }}">
-    <view ink:if="{{playerNickname}}" class="hud identity-header" style="{{ hudSize }}">
-      <text class="hud-status">{{ playerNickname }}</text>
-      <view class="hud-lives">
-        <image ink:for="{{ hearts }}" ink:key="index" class="heart" src="{{ item }}" mode="aspectFit"></image>
+    <view class="game-stage" style="{{stageCanvasSize}}">
+      <canvas id="repair-board" width="{{stageCanvasWidth}}" height="{{stageCanvasHeight}}" class="board" style="{{stageCanvasSize}}"></canvas>
+      <image ink:if="{{networkTitle}}" class="network-avatar" src="/assets/maya-monochrome.png" mode="aspectFit"></image>
+      <view ink:if="{{!networkTitle}}" class="playfield" style="{{boardOverlayStyle}}">
+        <text ink:if="{{action}}" class="action-label {{showChoices ? 'offline-label' : ''}} {{homeIndex == 1 && showChoices ? 'action-dim' : ''}}" style="{{actionLabelStyle}}" bindtap="pressAction">{{ action }}</text>
+        <text ink:if="{{showChoices}}" class="action-label binding-label {{homeIndex == 0 ? 'action-dim' : ''}}" style="{{secondaryLabelStyle}}" bindtap="pressSecondary">{{ secondaryLabel }}</text>
+        <image ink:if="{{!helpSingleHint}}" class="avatar {{pose}}" src="/assets/maya-monochrome.png" mode="aspectFit"></image>
       </view>
-    </view>
-    <view class="hud" style="{{ hudSize }}">
-      <text class="hud-status">{{ left }}</text>
-      <view ink:if="{{!playerNickname}}" class="hud-lives">
-        <image ink:for="{{ hearts }}" ink:key="index" class="heart" src="{{ item }}" mode="aspectFit"></image>
-      </view>
-      <text class="hud-score">{{ right }}</text>
-    </view>
-    <text class="title">{{ title }}</text>
-    <text class="prompt">{{ prompt }}</text>
-    <view class="playfield" style="{{ boardSize }}">
-      <canvas id="repair-board" width="344" height="91" class="board" style="{{ boardSize }}"></canvas>
-      <text ink:if="{{action}}" class="action-label {{showBinding ? 'offline-label' : ''}} {{homeIndex == 1 && showBinding ? 'action-dim' : ''}}" style="{{actionLabelStyle}}" bindtap="pressAction">{{ action }}</text>
-      <text ink:if="{{showBinding}}" class="action-label binding-label {{homeIndex == 0 ? 'action-dim' : ''}}" bindtap="openAccount">扫码绑定微信</text>
-      <image class="avatar {{pose}}" src="/assets/maya-monochrome.svg" mode="aspectFit"></image>
     </view>
   </view>
 </page>
 
 <style>
 .stage {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1277,33 +1711,32 @@ export default {
   background-color: #000000;
 }
 
-.hud {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  height: 17px;
+.game-stage {
+  position: relative;
   flex-shrink: 0;
-  line-height: 17px;
-  font-size: 13px;
-  color: #cccccc;
-}
-
-.hud text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-
-.hud .hud-status { flex: 1; min-width: 0; }
-.hud .hud-lives { display: flex; flex-direction: row; align-items: center; flex-shrink: 0; padding: 0 6px; gap: 2px; }
-.heart { width: 13px; height: 13px; flex-shrink: 0; --image-svg-tint: #ffffff; }
-.hud .hud-score { max-width: 48%; flex-shrink: 0; text-align: right; }
-
-.title {
-  font-size: 22px;
-  line-height: 24px;
-  font-weight: bold;
 }
 
 .playfield {
   position: relative;
+}
+
+.network-avatar {
+  position: absolute;
+  left: 10%;
+  top: 21%;
+  width: 65px;
+  height: 65px;
+  max-width: 22%;
+  max-height: 53%;
+  animation: network-duck 1800ms ease-in-out infinite;
+}
+
+@keyframes network-duck {
+  0%, 100% { transform: translate(0, 2px) rotate(-5deg); }
+  28% { transform: translate(3px, 2px) rotate(5deg); }
+  47% { transform: translate(9px, -7px) rotate(9deg); }
+  65% { transform: translate(7px, 2px) rotate(2deg); }
+  80% { transform: translate(4px, -2px) rotate(-4deg); }
 }
 
 .action-label {

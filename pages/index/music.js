@@ -115,7 +115,8 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
       ended = false;
       const sourceGeneration = generation;
       const sourceTrack = selected;
-      const source = `/assets/music/${selected}.wav`;
+      // Local Ogg/Opus keeps every loop offline within the AIX size budget.
+      const source = `/assets/music/${selected}.${tracks[selected].once ? 'wav' : 'ogg'}`;
       const current = () => !destroyed && sourceGeneration === generation && applied === sourceTrack;
       listeners = {
         Canplay: () => {

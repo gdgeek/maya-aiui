@@ -411,7 +411,7 @@ export default {
 
 <style>
 .account { padding: 4px 54px; color: #ffffff; background: #000; display: flex; flex-direction: column; gap: 2px; }
-.account-section { display: flex; flex-direction: column; gap: 2px; }
+.account-section { display: flex; flex-direction: column; gap: 2px; border: 1px solid #ffffff; padding: 4px; }
 .heading { font-size: 17px; font-weight: bold; line-height: 21px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .status { font-size: 14px; line-height: 19px; min-height: 43px; }
 .actions { display: flex; flex-direction: row; gap: 5px; }
@@ -422,7 +422,7 @@ export default {
 .rank { width: 18px; }
 .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mine { font-size: 12px; line-height: 15px; color: #b8b8b8; }
-.finder { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 6px; }
+.finder { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 6px; border: 1px solid #ffffff; }
 .finder-title { font-size: 18px; font-weight: bold; line-height: 24px; text-align: center; }
 .finder-status { font-size: 14px; line-height: 19px; text-align: center; }
 .finder-hint { font-size: 13px; line-height: 18px; color: #cccccc; text-align: center; }

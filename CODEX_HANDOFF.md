@@ -1,6 +1,6 @@
 # 码鸭制造跨电脑开发接手索引
 
-更新日期：2026 年 12 月 8 日，北京时间。产品为“码鸭制造”，包含 Rokid AIUI 眼镜游戏、微信小程序、API 和管理后台。公开源码、运行素材、创作源程序及交接文档在以下两个 GitHub 仓库；私密配置单独本地交付。
+更新日期：2026 年 12 月 9 日，北京时间。产品为“码鸭制造”，包含 Rokid AIUI 眼镜游戏、微信小程序、API 和管理后台。公开源码、运行素材、创作源程序及交接文档在以下两个 GitHub 仓库；私密配置单独本地交付。
 
 ## 在另一台电脑开始
 
@@ -9,16 +9,16 @@
 ```sh
 mkdir maya-workspace
 cd maya-workspace
-git clone --branch codex/handoff-20261208 https://github.com/gdgeek/maya-aiui.git xin-hao-ji-xiu
-git clone --branch codex/handoff-20261208 https://github.com/42task/maya-server.git leqi-platform
+git clone --branch codex/maya-full-source-20261209 https://github.com/gdgeek/maya-aiui.git xin-hao-ji-xiu
+git clone --branch codex/maya-full-source-20261209 https://github.com/42task/maya-server.git leqi-platform
 ```
 
 | 仓库 | 内容 | 接手入口 |
 | --- | --- | --- |
-| [gdgeek/maya-aiui](https://github.com/gdgeek/maya-aiui/tree/codex/handoff-20261208) | 眼镜游戏、全部运行素材、配乐制作脚本、早期按键样例、协议文案 | 仓库根 `CODEX_HANDOFF.md`、`AGENTS.md`、`README.md` |
-| [42task/maya-server](https://github.com/42task/maya-server/tree/codex/handoff-20261208) | API、小程序、Admin、数据库迁移、部署、精选设计与品牌素材 | 仓库根 `CODEX_HANDOFF.md`、`CONTRACT.md`、`deploy/README.md` |
+| [gdgeek/maya-aiui](https://github.com/gdgeek/maya-aiui/tree/codex/maya-full-source-20261209) | 眼镜游戏、全部运行素材、配乐制作脚本、早期按键样例、协议文案 | 仓库根 `CODEX_HANDOFF.md`、`AGENTS.md`、`README.md` |
+| [42task/maya-server](https://github.com/42task/maya-server/tree/codex/maya-full-source-20261209) | API、小程序、Admin、数据库迁移、部署、精选设计与品牌素材 | 仓库根 `CODEX_HANDOFF.md`、`CONTRACT.md`、`deploy/README.md` |
 
-本次接手代码保存在指定分支。平台默认分支与生产分支此前版本不同，直接克隆默认分支不代表取得本次完整快照。眼镜仓库的 `handoff-lock.json` 固定配套平台提交；若需重现本次交付，克隆后将平台 checkout 到其中记录的提交。
+本次完整源码保存在两仓的同名分支。2026 年 12 月 8 日的交接快照仍保留在 `codex/handoff-20261208`。眼镜仓库的 `handoff-lock.json` 固定配套平台提交；若需重现本次交付，克隆后将平台 checkout 到其中记录的提交。
 
 首次克隆后可执行 `node xin-hao-ji-xiu/scripts/verify-handoff.mjs`，按 `handoff-lock.json` 核对两个仓库的公开文件。开始开发后文件变化属于正常现象，该命令用于重现交接快照。
 
@@ -56,7 +56,7 @@ git clone --branch codex/handoff-20261208 https://github.com/42task/maya-server.
 | 9 章、204 个微游戏与 9 个 Boss 的组织 | `pages/index/catalog.js`、`chapter-*.js`、`catalog-stage-*.js` |
 | 游戏机制、画面与 Boss | `pages/index/microgames.js`、`catalog-engine.js`、`catalog-art.js`、`catalog-bosses.js` 及各主题游戏模块 |
 | 无尽冲分、洗牌和难度进度 | `pages/index/sprint.js`、`sprint-course.js` |
-| 积分、本地纪录和离线战役 | `pages/index/score-run.js`、`sprint-record.js`、`campaign-state.js`、`round-order.js` |
+| 积分、本地纪录和战役云存档 | `pages/index/score-run.js`、`sprint-record.js`、`campaign-state.js`、`round-order.js`、`network/campaign-session.js` |
 | 首页与“再来一局”选项轮换 | `pages/index/switch-scan.js` |
 | 周榜反馈、语音和音乐 | `pages/index/weekly-feedback.js`、`announcer.js`、`music.js` |
 | 音效、8 首原创配乐、图形与音乐制作源程序 | `assets/`、`scripts/compose-music.mjs` |
@@ -74,7 +74,7 @@ git clone --branch codex/handoff-20261208 https://github.com/42task/maya-server.
 | Redis 票据与限流、微信适配 | `apps/api/src/tickets.ts`、`wechat.ts` |
 | 管理员扫码登录、权限与审计 | `apps/api/src/admin-auth.ts`、`admin-login-store.ts` |
 | 头像校验、重编码、直传与 COS 临时凭据 | `apps/api/src/avatar*.ts`、`cos-avatar-storage.ts` |
-| 增量数据库迁移 | `apps/api/src/migrate.ts`、`apps/api/database/001-*.sql` 至 `011-*.sql` |
+| 增量数据库迁移 | `apps/api/src/migrate.ts`、`apps/api/database/001-*.sql` 至 `017-*.sql` |
 | 小程序首页、绑定、资料自动更新、本周最高单局 | `apps/miniprogram/pages/index/` |
 | 私人战绩、分享点赞邀请、管理登录确认 | `apps/miniprogram/pages/personal/`、`pages/share/`、`pages/admin/` |
 | 小程序身份、请求恢复、头像上传 | `apps/miniprogram/utils/session.js`、`request.js`、`transport.js`、`profile.js` |
@@ -110,7 +110,7 @@ pnpm --dir apps/api test:integration
 
 测试默认连接本机 MySQL `13316`、Redis `16386`，只操作 `leqi_test`。不要将生产连接配置用于测试。
 
-本次交接前已验证：眼镜 220 项、API 单元 126 项、真实 MySQL/Redis 集成 46 项、小程序 171 项、Admin 与发布脚本共 51 项全部通过；TypeScript 构建、小程序静态检查、Admin 语法检查通过。完成交接分支合并后以分支的测试记录为准。
+本次源码同步前，眼镜 431 项、API 单元 144 项、MySQL/Redis 集成 64 项、小程序 234 项、Admin 与发布脚本 69 项测试通过。TypeScript 类型检查和小程序静态检查通过。
 
 旧电脑的 ChatGPT 内置 Node 曾因 macOS 动态库签名限制无法加载 `sharp`；换用已有标准 Node 24 后全部通过。新电脑优先使用标准 Node；这类错误先检查实际 Node 路径和架构。
 
@@ -147,12 +147,12 @@ aix pack . -o ../leqi-platform/artifacts/码鸭制造-设备扫码绑定.aix --e
 
 - 每个大关 11 个微游戏加 1 个 Boss；普通成功加 1，Boss 成功加 3，失败加 0。`score = cleared + 2 * bossCleared`，连击与完美不额外加分。
 - 同一局跨大关、周目沿用同一 runId；生命耗尽、Boss 失败或正常退出时整局结算。后台只暂停。上传失败以相同 runId 和相同内容重试。
-- 战役和离线开局不补记成联网成绩。换账号、解绑和过期响应不得串用身份或串传成绩。
+- 战役最远关卡按微信账号同步，重开从当前大关第一小关开始。战役和离线开局的成绩不提交至联网榜。换账号、解绑和过期响应不得串用身份或串传成绩。
 - 成绩榜按每人最高有效单局，同分并列，不跨局累加；周榜按服务端结算时间，北京时间周一 00:00 分周。
 - 管理员和 root 不参与成绩、点赞、邀请三类公开榜；可以查询自己的有效战绩。
 - 新用户首次授权手机号且首次成功绑定眼镜才计有效邀请；重复绑定不重复计数。点赞按好友与玩家组合去重，不能给自己点赞。
 - 新绑定使用 `navigator.id` 加服务端签发凭证，设备 ID 不是登录凭证，不依赖 Rokid 账号权限或开发者 SK。解绑撤销旧设备会话。
-- 游戏或结算双击进入帮助，帮助单击继续、双击回首页；只有首页双击才退出智能体。从帮助回首页按已完成挑战结算联网本局。
+- 游戏或结算双击进入帮助。帮助页单击松手继续，长按回首页。首页双击退出智能体。从帮助回首页按已完成挑战结算联网本局。
 - 小程序 401 恢复只自动重试 GET；写请求由用户再次确认，不自动重放。头像与昵称按当前小程序源码自动更新，不能依据早期“保存按钮”文案回退交互。
 
 ## 当前状态与后续工作
@@ -163,7 +163,7 @@ aix pack . -o ../leqi-platform/artifacts/码鸭制造-设备扫码绑定.aix --e
 2. 真机确认新版扫码绑定、解绑重绑、旧会话撤销、帮助返回与退出、完整一局提交及失败重试。
 3. 确认真实微信手机号授权、管理员扫码确认登录、原生昵称头像、好友分享、朋友圈预览和邀请资格。
 4. 按最新源码重测并重新打包，更新安装包、校验值与版本记录。此前眼镜草稿包早于最新首页和返回流程，不能直接当最终包使用。
-5. 2026 年 12 月 8 日的已有记录中，眼镜 Studio 1.0.13 尚未提交审核，GitHub release 为草稿；小程序 0.1.5 为开发上传，未正式发布。继续发布前核对平台实时状态及微信隐私声明。
+5. 2026 年 12 月 9 日，眼镜包 1.0.30 以 Studio v1.1.0 提交审核，平台法律页面已更新。发布详情见 `docs/RELEASE_STATUS.md`。
 
 平台只有 `publish` 晋级生产，路径为 GitHub Actions → 香港 TCR → Portainer 独立 `maya` 栈 → 现有 Watchtower。以 API `/health` 与 Admin `/version.json` 的完整 `gitCommit` 同时匹配作为版本验收。源码推送、小程序上传、微信审核及眼镜审核是不同步骤。
 

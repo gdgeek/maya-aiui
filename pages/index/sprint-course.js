@@ -1,6 +1,7 @@
 import { chapters } from './catalog.js';
 import { sprint, sprintProfile } from './sprint.js';
 import { roundRandom } from './round-order.js';
+import { sprintPracticeGames } from './sprint-lessons.js';
 
 const blockSize = sprint.games.length;
 const normalFloor = 2650;
@@ -11,8 +12,12 @@ const owners = new Map(chapters.flatMap(chapter =>
 const family = game => owners.get(game?.id)?.focus;
 const opener = new Set(sprint.games.map(game => game.id));
 const returnSlots = [2, 5, 8];
+const practiceSlots = [3, 6, 9];
+const drawsPerBlock = blockSize - practiceSlots.length;
 const intro = chapters.find(chapter => chapter.boss === sprint.boss);
-const peakStart = Math.ceil((deck.length * 3 + returnSlots.length * 3) / blockSize);
+// Speed up only after all three ordinary bags have been completed. Practice
+// and early returns have their own slots and never consume ordinary cards.
+const peakStart = 1 + Math.ceil((deck.length * 3 - blockSize + returnSlots.length * 3) / drawsPerBlock);
 
 function shuffle(items, key, seed) {
   const random = roundRandom(`sprint-course:${key}`, seed);
@@ -25,12 +30,28 @@ function shuffle(items, key, seed) {
 }
 
 function spaceFamilies(items, previous) {
+  const remaining = new Map();
+  for (const game of items) remaining.set(family(game), (remaining.get(family(game)) || 0) + 1);
   for (let index = 0; index < items.length; index++) {
-    if (family(items[index]) === previous) {
-      const next = items.findIndex((game, position) => position > index && family(game) !== previous);
-      if (next !== -1) [items[index], items[next]] = [items[next], items[index]];
+    const left = items.length - index - 1;
+    const next = items.findIndex((game, position) => {
+      if (position < index) return false;
+      const current = family(game);
+      if (current === previous) return false;
+      // Keep the remaining colours schedulable after this choice. The colour
+      // just used cannot occupy the next slot, so it has one fewer position.
+      for (const [name, count] of remaining) {
+        const after = count - Number(name === current);
+        if (after > (name === current ? Math.floor(left / 2) : Math.ceil(left / 2))) return false;
+      }
+      return true;
+    });
+    if (next === -1) {
+      throw new RangeError('Unable to separate sprint game families');
     }
+    [items[index], items[next]] = [items[next], items[index]];
     previous = family(items[index]);
+    remaining.set(previous, remaining.get(previous) - 1);
   }
   return items;
 }
@@ -46,20 +67,29 @@ function rawGameBag(bagIndex, seed) {
 function gameBag(bagIndex, seed) {
   const bag = rawGameBag(bagIndex, seed);
   if (bagIndex === 0) return bag;
-  const forbidden = new Set(rawGameBag(bagIndex - 1, seed).slice(-blockSize).map(game => game.id));
+  const previous = rawGameBag(bagIndex - 1, seed);
+  const previousFamily = family(previous[previous.length - 1]);
+  const forbidden = new Set(previous.slice(-blockSize).map(game => game.id));
   // Repair only the head using middle cards. The tail stays independent of the
   // preceding bag, so any bag can be reconstructed without playing earlier ones.
   for (let index = 0; index < blockSize; index++) {
-    if (!forbidden.has(bag[index].id)) continue;
+    if (!forbidden.has(bag[index].id) && (index !== 0 || family(bag[0]) !== previousFamily)) continue;
     let swap = -1;
     for (let candidate = blockSize; candidate < bag.length - blockSize; candidate++) {
       if (forbidden.has(bag[candidate].id)) continue;
-      if (swap === -1) swap = candidate;
-      if (family(bag[candidate]) !== family(bag[index - 1]) && family(bag[candidate]) !== family(bag[index + 1])) {
+      const afterSwap = position => position === index ? bag[candidate] : position === candidate ? bag[index] : bag[position];
+      const fits = position => {
+        const current = family(afterSwap(position));
+        const before = position === 0 ? previousFamily : family(afterSwap(position - 1));
+        const after = position + 1 < bag.length ? family(afterSwap(position + 1)) : undefined;
+        return current !== before && current !== after;
+      };
+      if (fits(index) && fits(candidate)) {
         swap = candidate;
         break;
       }
     }
+    if (swap === -1) throw new RangeError('Unable to repair sprint game bag spacing');
     [bag[index], bag[swap]] = [bag[swap], bag[index]];
   }
   return bag;
@@ -85,10 +115,20 @@ function courseSlot(blockIndex) {
   const reused = returnSlots.length * Math.min(Math.max(0, blockIndex - 1), 3);
   // Split quotient and remainder before multiplying, retaining precise positions
   // even when a caller supplies a very large safe-integer block index.
-  const within = blockIndex % deck.length * blockSize - reused;
-  const bagIndex = Math.floor(blockIndex / deck.length) * blockSize + Math.floor(within / deck.length);
+  const previous = blockIndex - 1;
+  const within = previous % deck.length * drawsPerBlock + blockSize - reused;
+  const bagIndex = Math.floor(previous / deck.length) * drawsPerBlock + Math.floor(within / deck.length);
   const offset = (within % deck.length + deck.length) % deck.length;
   return { warmup, bagIndex, offset };
+}
+
+function earlyReturns(blockIndex, seed) {
+  const learned = shuffle(sprint.games, 'returns', seed);
+  if (blockIndex === 1) return learned.slice(0, returnSlots.length);
+  if (blockIndex === 2) return learned.slice(returnSlots.length, returnSlots.length * 2);
+  // Every difficult return was introduced at the intermediate tier earlier
+  // in this run; independent draws here used to skip that learning step.
+  return shuffle(learned.slice(0, returnSlots.length * 2), 'returns:hard', seed).slice(0, returnSlots.length);
 }
 
 function requireBlockIndex(blockIndex) {
@@ -102,24 +142,28 @@ export function getSprintBlock(blockIndex, seed = 0) {
   if (blockIndex === 0) return sprint;
 
   const slot = courseSlot(blockIndex);
-  const returns = slot.warmup ? shuffle(sprint.games, `returns:${blockIndex}`, seed).slice(0, returnSlots.length) : [];
-  const games = [];
+  const returns = slot.warmup ? earlyReturns(blockIndex, seed) : [];
+  const games = Array(blockSize);
   let bagIndex = slot.bagIndex;
   let offset = slot.offset;
   let bag = gameBag(bagIndex, seed);
   for (let roundIndex = 0; roundIndex < blockSize; roundIndex++) {
     const returnIndex = slot.warmup ? returnSlots.indexOf(roundIndex) : -1;
-    if (returnIndex !== -1) games.push(returns[returnIndex]);
+    if (returnIndex !== -1) games[roundIndex] = returns[returnIndex];
+    else if (practiceSlots.includes(roundIndex)) continue;
     else {
       if (offset === deck.length) {
         bag = gameBag(++bagIndex, seed);
         offset = 0;
       }
-      games.push(bag[offset++]);
+      games[roundIndex] = bag[offset++];
     }
   }
   const current = bossChapter(blockIndex, seed);
   const boss = current.boss;
+  const practice = sprintPracticeGames(current, Math.min(2, slot.bagIndex),
+    new Set(games.filter(Boolean).map(game => game.id)), roundRandom(`sprint-practice:${blockIndex}`, seed));
+  practiceSlots.forEach((index, position) => { games[index] = practice[position]; });
   return { ...sprint, prop: current.prop, motion: current.motion, games, boss, rounds: [...games, boss] };
 }
 
@@ -151,8 +195,10 @@ export function sprintBlockProfile(blockIndex, roundIndex, game, isBoss) {
   const slot = courseSlot(blockIndex);
   const repeated = slot.warmup && returnSlots.includes(roundIndex);
   const previousReturns = slot.warmup ? returnSlots.filter(index => index < roundIndex).length : 0;
-  const normalBefore = roundIndex - previousReturns;
-  const tier = isBoss ? Math.min(2, Math.floor(blockIndex / chapters.length))
+  const normalBefore = roundIndex - previousReturns - practiceSlots.filter(index => index < roundIndex).length;
+  // Boss and its practice use the ordinary bag at the start of this block.
+  // A bag change within the block never promotes a boss ahead of its lessons.
+  const tier = isBoss || practiceSlots.includes(roundIndex) ? Math.min(2, slot.bagIndex)
     : repeated ? blockIndex === 3 ? 2 : 1
       : Math.min(2, slot.bagIndex + Math.floor((slot.offset + normalBefore) / deck.length));
   return { duration, difficulty: tier / 2, tier };

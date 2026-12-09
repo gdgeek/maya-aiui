@@ -10,7 +10,9 @@ const microgames = chapters.flatMap(chapter => chapter.games);
 const bossIds = chapters.map(chapter => chapter.boss.id).sort();
 const ids = block => block.rounds.map(game => game.id);
 const returnSlots = [2, 5, 8];
+const practiceSlots = [3, 6, 9];
 const isEarlyReturn = (blockIndex, roundIndex) => blockIndex >= 1 && blockIndex <= 3 && returnSlots.includes(roundIndex);
+const isPractice = (blockIndex, roundIndex) => blockIndex > 0 && practiceSlots.includes(roundIndex);
 
 test('every seed preserves the ranked opening while the second block already varies', () => {
   const opening = ids(sprint);
@@ -37,7 +39,7 @@ test('a seeded route is reproducible regardless of query order and other runs', 
 test('each block contains eleven distinct microgames and one boss', () => {
   const gameIds = new Set(microgames.map(game => game.id));
   for (const seed of seeds) {
-    for (let index = 0; index < 65; index++) {
+    for (let index = 0; index < 85; index++) {
       const block = getSprintBlock(index, seed);
       assert.equal(block.games.length, 11);
       assert.equal(block.rounds.length, 12);
@@ -53,12 +55,12 @@ test('shuffle bags cover every microgame once before recycling and teach all thr
   for (const seed of seeds) {
     const normalStream = [];
     const played = new Map(microgames.map(game => [game.id, new Set()]));
-    for (let blockIndex = 0; blockIndex < 65; blockIndex++) {
+    for (let blockIndex = 0; blockIndex < 85; blockIndex++) {
       const block = getSprintBlock(blockIndex, seed);
       block.games.forEach((game, roundIndex) => {
         const profile = sprintBlockProfile(blockIndex, roundIndex, game, false);
         played.get(game.id).add(profile.tier);
-        if (!isEarlyReturn(blockIndex, roundIndex)) normalStream.push(game.id);
+        if (!isEarlyReturn(blockIndex, roundIndex) && !isPractice(blockIndex, roundIndex)) normalStream.push(game.id);
       });
     }
     for (let bag = 0; bag < 3; bag++) {
@@ -87,12 +89,13 @@ test('form upgrades stay at fixed progress slots across shuffled routes', () => 
   for (const [seedIndex, seed] of seeds.entries()) {
     let ordinarySlot = 0;
     const tiers = [];
-    for (let blockIndex = 0; blockIndex < 65; blockIndex++) {
+    for (let blockIndex = 0; blockIndex < 85; blockIndex++) {
       const block = getSprintBlock(blockIndex, seed);
+      const blockTier = Math.min(2, Math.floor(ordinarySlot / microgames.length));
       block.rounds.forEach((game, roundIndex) => {
         const boss = roundIndex === block.games.length;
         const profile = sprintBlockProfile(blockIndex, roundIndex, game, boss);
-        const expected = boss ? Math.min(2, Math.floor(blockIndex / chapters.length))
+        const expected = boss || isPractice(blockIndex, roundIndex) ? blockTier
           : isEarlyReturn(blockIndex, roundIndex) ? blockIndex === 3 ? 2 : 1
             : Math.min(2, Math.floor(ordinarySlot++ / microgames.length));
         assert.equal(profile.tier, expected, `seed ${seed}, block ${blockIndex}, round ${roundIndex}`);

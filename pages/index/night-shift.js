@@ -247,14 +247,17 @@ const lampBlanket = {
   loseLine: '路灯投诉昼夜颠倒。',
   create(random, profile) {
     const nightFirst = random() >= 0.5;
-    const count = profile ? profile.tier + 1 : 3;
-    const phaseStarts = count === 1 ? [0.14] : count === 2 ? [0.12, 0.55 + random() * 0.06]
+    const openingLesson = profile?.openingLesson === 'two-tap';
+    const count = openingLesson ? 2 : profile ? profile.tier + 1 : 3;
+    const phaseStarts = openingLesson ? [0.16, 0.56]
+      : count === 1 ? [0.14] : count === 2 ? [0.12, 0.55 + random() * 0.06]
       : [0.10, 0.37 + random() * 0.05, 0.67 + random() * 0.05];
     return {
       phaseStarts,
       needsBlanket: phaseStarts.map((_, index) => index % 2 ? !nightFirst : nightFirst),
       covered: !nightFirst,
       completed: 0,
+      ...(openingLesson ? { practice: true } : {}),
     };
   },
   instruction(state) {
@@ -297,6 +300,7 @@ const lampBlanket = {
   },
   tap(progress, state) {
     const period = clockPeriod(progress, state.phaseStarts);
+    if (state.practice && period < state.completed) return null;
     if (period !== state.completed || state.covered === state.needsBlanket[period]) {
       return 'lose';
     }

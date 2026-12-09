@@ -6,6 +6,13 @@ README.md
 examples/
 legal-drafts/
 docs/
-
 CODEX_HANDOFF.md
 handoff-lock.json
+assets/maya-monochrome.svg
+assets/music/menu.wav
+assets/music/workshop.wav
+assets/music/arcade.wav
+assets/music/shuffle.wav
+assets/music/rush.wav
+assets/music/boss.wav
+assets/music/result.wav

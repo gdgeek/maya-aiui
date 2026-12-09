@@ -2,6 +2,10 @@ import { box, bright, middle, path, quiet, rect } from './catalog-art.js';
 
 export function sequenceRound({ id, title, type, winLine, loseLine, stages, partCounts, fallbackCount = stages.length }) {
 
+  function partCount(profile) {
+    return partCounts?.[profile?.tier] ?? fallbackCount;
+  }
+
   function localProgress(progress, state) {
     return Math.max(0, Math.min(1, progress * state.parts.length - state.cursor));
   }
@@ -30,8 +34,14 @@ export function sequenceRound({ id, title, type, winLine, loseLine, stages, part
   return {
     id, title, type, winLine, loseLine,
     prompt: stages[0].prompt,
+    mechanism(profile) {
+      // Skin names and the outer relay type do not describe the operations a
+      // player must learn. Expose the active chain without creating game state.
+      return stages.slice(0, partCount(profile))
+        .map(stage => stage.mechanism?.(profile) || stage.type || stage.id).join('>');
+    },
     create(random, profile) {
-      const count = partCounts?.[profile?.tier] ?? fallbackCount;
+      const count = partCount(profile);
       const local = profile && { ...profile, duration: profile.duration / count };
       return { cursor: 0, done: false, parts: stages.slice(0, count).map(stage => stage.create(random, local)) };
     },

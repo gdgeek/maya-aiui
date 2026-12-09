@@ -74,19 +74,23 @@ test('the verified nickname remains separate from progress, lives and score thro
   const { page } = await loadIdentityGame();
   assert.equal(page.data.playerNickname, '眼镜玩家');
   assert.equal(page.data.left, '小关 +1 · Boss +3', 'the home status does not duplicate the identity header');
+  assert.equal(page.data.showScreenFrame, true);
   await page.startSprint(0);
   assert.equal(page.phase, 'cue');
   assert.equal(page.data.playerNickname, '眼镜玩家');
   assert.match(page.data.left, /轮.*关/);
   assert.match(page.data.right, /0 分/);
   assert.equal(page.data.hearts.length, 3);
+  assert.equal(page.data.showScreenFrame, false);
   const gameplayHud = { left: page.data.left, right: page.data.right, hearts: page.data.hearts };
   page.showHelp(200);
   assert.equal(page.phase, 'help');
   assert.equal(page.data.playerNickname, '眼镜玩家');
+  assert.equal(page.data.showScreenFrame, true);
   page.resumeFromHelp(400);
   assert.equal(page.phase, 'cue');
   assert.equal(page.data.playerNickname, '眼镜玩家');
+  assert.equal(page.data.showScreenFrame, false);
   assert.equal(page.data.left, gameplayHud.left);
   assert.equal(page.data.right, gameplayHud.right);
   assert.deepEqual(page.data.hearts, gameplayHud.hearts);
@@ -96,6 +100,7 @@ test('the verified nickname remains separate from progress, lives and score thro
   assert.equal(page.data.playerNickname, '眼镜玩家');
   assert.match(page.data.title, /^1 分/);
   assert.equal(page.data.hearts.length, 3);
+  assert.equal(page.data.showScreenFrame, true);
   page.onUnload();
 });
 
@@ -118,17 +123,25 @@ test('a same-account nickname refresh updates the visible header in gameplay, he
   }
 });
 
-test('resuming help does not restore the stale nickname or layout saved in its snapshot', async () => {
-  const { page, client, server } = await loadIdentityGame({ nickname: '帮助前昵称' });
+test('resuming help recalculates the current nickname and viewport instead of restoring derived snapshot fields', async () => {
+  const { page, client, server, viewport } = await loadIdentityGame({ nickname: '帮助前昵称' });
   await page.startSprint(0);
   page.showHelp(200);
-  assert.equal(page.helpReturn.data.playerNickname, '帮助前昵称');
+  for (const derived of ['playerNickname', 'playerWeeklyRank', 'boardSize', 'headerSize', 'topInset',
+    'headerWidth', 'headerHeight', 'screenFrameSize', 'stageCanvasWidth', 'stageCanvasHeight']) {
+    assert.equal(Object.hasOwn(page.helpReturn.data, derived), false, `${derived} must be recalculated rather than restored from help`);
+  }
+  viewport.innerHeight = 150;
   server.nickname = '帮助期间新昵称';
   client.lockLinkedSession();
   await page.restoreDeviceSession();
   assert.equal(page.data.playerNickname, '帮助期间新昵称');
+  const currentBoardSize = page.data.boardSize;
   page.resumeFromHelp(500);
   assert.equal(page.data.playerNickname, '帮助期间新昵称');
+  assert.equal(page.data.boardSize, currentBoardSize);
+  assert.ok(pixels(page.data.topInset, 'padding-top') + 78 + pixels(page.data.boardSize, 'height') <= 150,
+    'continuing uses the current viewport dimensions after the help snapshot was created');
   assert.equal(page.phase, 'cue');
   page.onUnload();
 });
@@ -182,23 +195,50 @@ test('the identity row fits 150px and 200px viewports while HUD width remains us
   for (const height of [150, 200]) {
     for (const bound of [false, true]) {
       await t.test(`${height}px ${bound ? 'bound' : 'unbound'}`, async () => {
-        const { page, client } = await loadIdentityGame({ height, nickname: '长'.repeat(24) });
+        const nickname = '长'.repeat(24);
+        const { page, client } = await loadIdentityGame({ height, nickname });
         if (!bound) { client.clearSession(); page.showHome(0); }
         page.syncIdentityHeader(true);
         const boardWidth = pixels(page.data.boardSize, 'width');
         const boardHeight = pixels(page.data.boardSize, 'height');
         const hudWidth = pixels(page.data.hudSize, 'width');
         const top = pixels(page.data.topInset, 'padding-top');
+        const frameWidth = pixels(page.data.screenFrameSize, 'width');
+        const frameHeight = pixels(page.data.screenFrameSize, 'height');
+        const frameTop = pixels(page.data.screenFrameSize, 'top');
         const visibleHeaderHeight = 17 + 24 + 20 + (bound ? 17 : 0);
         assert.ok(top + visibleHeaderHeight + boardHeight <= height, 'all visible rows and the canvas fit the native viewport');
         assert.ok(boardWidth > 0 && boardHeight > 0);
         assert.ok(Math.abs(boardHeight - boardWidth * 91 / 344) <= 1, 'shrinking preserves the game canvas proportions');
         assert.equal(hudWidth, 344, 'a height-limited canvas does not squeeze the nickname or score HUD');
         assert.ok(boardWidth <= hudWidth);
-        assert.equal(Boolean(page.data.playerNickname), bound);
+        assert.equal(page.data.showScreenFrame, true);
+        assert.ok(frameWidth >= hudWidth && frameWidth <= 448, 'the centered white frame encloses the HUD without leaving the viewport');
+        assert.ok(frameTop >= 0 && frameTop + frameHeight <= height, 'the entire white frame stays inside the native viewport');
+        assert.equal(page.data.playerNickname, bound ? nickname : '');
         if (height === 200) assert.equal(boardHeight, 91, 'the 200px viewport retains the full canvas height');
         page.onUnload();
       });
     }
   }
+});
+
+test('a short viewport refits the action label when entering result without changing identity', async () => {
+  const { page } = await loadIdentityGame({ height: 150 });
+  const nickname = page.data.playerNickname;
+  const assertActionFits = () => {
+    const fontSize = pixels(page.data.actionLabelStyle, 'font-size');
+    const availableWidth = pixels(page.data.boardSize, 'width') / 2;
+    assert.ok(fontSize > 0 && fontSize <= 17);
+    assert.ok([...page.data.action].length * fontSize <= availableWidth,
+      'the visible single-line action fits its half-width canvas label');
+  };
+  assertActionFits();
+  await page.startSprint(0);
+  showCompletedResult(page);
+  await flush();
+  assert.equal(page.data.playerNickname, nickname);
+  assert.equal(page.data.action, '单击再来一局');
+  assertActionFits();
+  page.onUnload();
 });
