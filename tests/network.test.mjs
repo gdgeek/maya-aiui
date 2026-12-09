@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash, createHmac } from 'node:crypto';
 import { bindingTicket, createGameClient, sessionStamp } from '../network/client.js';
 import { createScoreSession } from '../network/score-session.js';
 import { scanBindingCode } from '../network/scanner.js';
@@ -93,6 +94,82 @@ test('QR pairing sends the device identifier and one-use ticket without requesti
   assert.deepEqual(requests, [
     { path: '/api/v1/bindings/device/claim', body: { ticket, agentDeviceId } },
   ]);
+});
+
+const secureQr = `${origin}/bind?ticket=${'a'.repeat(64)}&mode=secure`;
+const pairing = { requestId: '1'.repeat(32), claimSecret: '2'.repeat(64), confirmationCode: '042731',
+  expiresAt: '2030-01-01T00:00:00Z' };
+const signatureCredential = { bindingId: '3'.repeat(32), signingKey: '4'.repeat(64) };
+
+test('secure QR displays the candidate code and resumes redemption after the account page closes', async () => {
+  const local = storage();
+  const calls = [];
+  const first = createGameClient({ origin, storage: local, fetcher: async (url, options) => {
+    calls.push([new URL(url).pathname, JSON.parse(options.body)]);
+    return ok(pairing);
+  } });
+  assert.equal(bindingTicket(secureQr, origin), 'a'.repeat(64));
+  assert.throws(() => bindingTicket(`${secureQr}&mode=secure`, origin));
+  assert.throws(() => bindingTicket(secureQr.replace('mode=secure', 'mode=legacy'), origin));
+  const controller = new AbortController();
+  await assert.rejects(() => first.claim(secureQr, 'cid_fixture', controller.signal, code => {
+    assert.equal(code, '042731');
+    controller.abort();
+  }), /已取消/);
+  assert.deepEqual(calls, [['/api/v1/bindings/device/pending', { agentDeviceId: 'cid_fixture', ticket: 'a'.repeat(64) }]]);
+  assert.equal(first.session(), null);
+
+  const next = createGameClient({ origin, storage: local, pairingDelay: async () => {}, fetcher: async (url, options) => {
+    assert.equal(new URL(url).pathname, `/api/v1/bindings/device/pending/${pairing.requestId}/redeem`);
+    assert.deepEqual(JSON.parse(options.body), { claimSecret: pairing.claimSecret });
+    calls.push('redeemed');
+    if (calls.length === 2) return ok({ status: 'pending' });
+    return ok({ ...saved(), status: 'confirmed', deviceBound: true, ...signatureCredential });
+  } });
+  assert.equal(next.resumePairing('other-device'), null);
+  next.acceptSession(await next.resumePairing('cid_fixture', undefined, code => assert.equal(code, '042731')));
+  assert.equal(next.session().bindingId, signatureCredential.bindingId);
+  assert.equal(next.resumePairing('cid_fixture'), null);
+  assert.equal(calls.length, 3);
+});
+
+test('signed upgrade keeps the exact bearer and queued result, signing each upload retry independently', async () => {
+  const local = storage();
+  const initial = { ...saved(), agentDeviceId: 'cid_fixture', deviceBound: true };
+  const queued = { owner: sessionStamp(initial), runId: 'previous-run',
+    result: { score: 1, cleared: 1, bossCleared: 0 } };
+  const nonces = new Set();
+  const client = createGameClient({ origin, storage: local, fetcher: async (url, options) => {
+    const path = new URL(url).pathname;
+    assert.equal(options.headers.Authorization, 'Bearer token-1');
+    if (path === '/api/v1/bindings/device/pending') {
+      assert.deepEqual(JSON.parse(options.body), { agentDeviceId: 'cid_fixture' });
+      return ok(pairing);
+    }
+    if (path.endsWith('/redeem')) return ok({ ...initial, status: 'confirmed', ...signatureCredential });
+    assert.equal(path, '/api/v1/runs/previous-run/result');
+    assert.deepEqual(JSON.parse(options.body), queued.result);
+    const { 'X-Device-Timestamp': ts, 'X-Device-Nonce': nonce, 'X-Device-Signature': signature } = options.headers;
+    assert.match(nonce, /^[a-f0-9]{32}$/);
+    assert.equal(nonces.has(nonce), false);
+    nonces.add(nonce);
+    const bytes = createHash('sha256').update(options.body).digest('hex');
+    const input = JSON.stringify(['leqi-device-v1', origin, 'POST', path, bytes, signatureCredential.bindingId, ts, nonce]);
+    assert.equal(signature, createHmac('sha256', Buffer.from(signatureCredential.signingKey, 'hex')).update(input).digest('hex'));
+    if (nonces.size === 1) return { ok: false, status: 503, json: async () => ({ error: { code: 'UNAVAILABLE' } }) };
+    return ok({ rank: 1 });
+  } });
+  client.acceptSession(initial);
+  client.savePending(queued);
+  assert.equal(client.needsSigningUpgrade(), true);
+  await client.upgradeSigning('cid_fixture', undefined, code => assert.equal(code, '042731'));
+  assert.equal(client.needsSigningUpgrade(), false);
+  assert.equal(sessionStamp(client.session()), queued.owner);
+  assert.deepEqual(client.pending(), queued);
+  await assert.rejects(() => client.flushPending(), { status: 503 });
+  assert.deepEqual(client.pending(), queued);
+  assert.deepEqual(await client.flushPending(), { rank: 1 });
+  assert.equal(client.pending(), null);
 });
 
 test('knowing a device ID without its saved token cannot recover a login', async () => {

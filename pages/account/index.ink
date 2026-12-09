@@ -26,21 +26,26 @@ export default {
     view: 'account', title: '账号与排行榜', nickname: '眼镜尚未绑定', phone: '',
     status: scanGuide,
     bound: false, busy: false, configured: false, selected: 0,
-    scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '',
+    scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', confirmationCode: '',
     mine: '', actions: [], period: 'all',
-    firstAction: '', secondAction: '', thirdAction: '', fourthAction: '',
+    firstAction: '', secondAction: '', thirdAction: '', fourthAction: '', fifthAction: '',
     ...rankFields(),
   },
   onLoad(query) {
     this.revision = 0;
     this.hostTarget = '';
     this.bindEntry = query?.entry === 'bind';
+    this.upgradeEntry = query?.entry === 'upgrade';
   },
   onShow() {
     this.visible = true;
     this.backKeyPending = false;
     this.setData({ busy: false, configured: gameClient.configured() });
     this.refreshAccount();
+    if (this.upgradeEntry || this.data.view === 'verify') {
+      this.upgradeEntry = false;
+      return this.upgradeBinding();
+    }
     if (this.bindEntry || this.data.view === 'scan') {
       return this.openScanner();
     }
@@ -63,7 +68,7 @@ export default {
       this.backKeyPending = false;
     }
     this.hostTarget = target;
-    if (!this.visible || this.data.view !== 'scan' || this.data.bound) return;
+    if (!this.visible || this.data.view !== 'scan' || this.data.bound || this.data.scanPhase === 'confirm') return;
     if (target === '_blank') this.scan();
     else if (target === '_current') {
       this.revision++;
@@ -77,15 +82,16 @@ export default {
       : saved ? [{ id: 'board', label: '排行榜' }, { id: 'retry', label: '重试上传' },
         { id: 'logout', label: saved.deviceBound || saved.rokidBound ? '解除绑定' : '退出账号' }, backAction]
         : [scanAction, { id: 'board', label: '排行榜' }, backAction];
-    const [first, second, third, fourth] = actions;
+    if (!this.bindEntry && gameClient.needsSigningUpgrade?.()) actions.push({ id: 'upgrade', label: '升级绑定' });
+    const [first, second, third, fourth, fifth] = actions;
     this.setData({ bound: Boolean(saved), nickname: saved?.user.nickname || (saved ? '微信玩家' : '眼镜尚未绑定'),
       phone: saved?.user.phoneMasked || '', actions, selected: 0,
       firstAction: first?.label || '', secondAction: second?.label || '',
-      thirdAction: third?.label || '', fourthAction: fourth?.label || '' });
+      thirdAction: third?.label || '', fourthAction: fourth?.label || '', fifthAction: fifth?.label || '' });
   },
   onKeyDown(event) {
     if (!this.visible) return;
-    if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
+    if (['scan', 'verify'].includes(this.data.view) && scanExitKeys.includes(event.code)) {
       event.preventDefault();
       if (!event.repeat && Date.now() >= this.scanExitReadyAt) {
         this.scanExitKey = event.code;
@@ -117,7 +123,7 @@ export default {
     }
   },
   onKeyUp(event) {
-    if (this.data.view === 'scan' && scanExitKeys.includes(event.code)) {
+    if (['scan', 'verify'].includes(this.data.view) && scanExitKeys.includes(event.code)) {
       event.preventDefault();
       const requested = event.code === this.scanExitKey;
       this.scanExitKey = null;
@@ -138,6 +144,7 @@ export default {
   tapSecond() { this.activate(this.data.actions[1]?.id); },
   tapThird() { this.activate(this.data.actions[2]?.id); },
   tapFourth() { this.activate(this.data.actions[3]?.id); },
+  tapFifth() { this.activate(this.data.actions[4]?.id); },
   activate(action) {
     if (!this.visible) return;
     if (action === 'back') {
@@ -153,6 +160,7 @@ export default {
     else if (action === 'board') this.showLeaderboard();
     else if (action === 'retry') this.retryResult();
     else if (action === 'logout') this.logout();
+    else if (action === 'upgrade') this.upgradeBinding();
   },
   showAccount() {
     this.revision++;
@@ -169,7 +177,7 @@ export default {
     this.scanClosing = false;
     // The host can deliver a second confirmation event after opening this page.
     this.scanExitReadyAt = Date.now() + scanEntryGuardMs;
-    this.setData({ view: 'scan', scanPhase: this.data.bound ? 'success' : 'waiting',
+    this.setData({ view: 'scan', scanPhase: this.data.bound ? 'success' : 'waiting', confirmationCode: '',
       scanTitle: this.data.bound ? '眼镜已绑定' : '准备扫码', scanHint: '',
       status: this.data.bound ? '眼镜已绑定' : '正在准备相机' });
     if (this.data.bound) {
@@ -179,7 +187,9 @@ export default {
     return this.scan();
   },
   retryScan() {
-    if (!this.visible || this.data.busy || this.data.view !== 'scan' || this.data.scanPhase !== 'error') return;
+    if (!this.visible || this.data.busy || this.data.scanPhase !== 'error') return;
+    if (this.data.view === 'verify') return this.upgradeBinding();
+    if (this.data.view !== 'scan') return;
     this.operation?.abort();
     return this.openScanner();
   },
@@ -204,18 +214,18 @@ export default {
     }
   },
   exitScan() {
-    if (!this.visible || this.data.view !== 'scan' || this.scanClosing || Date.now() < this.scanExitReadyAt) return;
+    if (!this.visible || !['scan', 'verify'].includes(this.data.view) || this.scanClosing || Date.now() < this.scanExitReadyAt) return;
     this.scanClosing = true;
     this.scanExitKey = null;
     this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
-    this.setData({ busy: false, scanPhase: this.data.bound ? 'success' : 'waiting' });
+    this.setData({ busy: false, scanPhase: this.data.bound ? 'success' : 'waiting', confirmationCode: '' });
     if (this.bindEntry) wx.navigateBack();
     else this.showAccount();
   },
   showBindingSuccess() {
-    this.setData({ scanPhase: 'success', scanTitle: '眼镜绑定成功', scanHint: '', status: '眼镜绑定成功，正在返回' });
+    this.setData({ scanPhase: 'success', scanTitle: '眼镜绑定成功', scanHint: '', confirmationCode: '', status: '眼镜绑定成功，正在返回' });
     if (typeof Sound === 'function') {
       try {
         this.bindingSound = new Sound('/assets/repair.wav');
@@ -241,6 +251,35 @@ export default {
     }
     this.bindingSound = null;
   },
+  showConfirmation(code, revision) {
+    if (!this.visible || revision !== this.revision) return;
+    this.setData({ scanPhase: 'confirm', scanTitle: '核对绑定数字', confirmationCode: `${code.slice(0, 3)} ${code.slice(3)}`,
+      scanHint: '', status: '对照小程序中的数字，点击「数字一致，确认绑定」' });
+  },
+  async upgradeBinding() {
+    if (!gameClient.needsSigningUpgrade()) { this.showAccount(); return; }
+    const revision = ++this.revision;
+    this.operation?.abort();
+    this.operation = new AbortController();
+    const { signal } = this.operation;
+    this.scanClosing = false;
+    this.scanExitReadyAt = Date.now() + scanEntryGuardMs;
+    this.setData({ view: 'verify', busy: true, scanPhase: 'binding', scanTitle: '升级眼镜绑定',
+      confirmationCode: '', scanHint: '', status: '正在向小程序发出确认申请…' });
+    try {
+      await gameClient.upgradeSigning(getAgentDeviceId(), signal, code => this.showConfirmation(code, revision));
+      if (!this.visible || revision !== this.revision) return;
+      this.showAccount();
+      this.setData({ status: '绑定已升级，可以继续联网挑战。' });
+    } catch (error) {
+      if (this.visible && revision === this.revision) {
+        this.setData({ scanPhase: 'error', confirmationCode: '', scanTitle: '绑定升级未完成',
+          status: error.message || '请稍后重试' });
+      }
+    } finally {
+      if (revision === this.revision) this.setData({ busy: false });
+    }
+  },
   async scan() {
     if (this.data.bound || this.data.busy) return;
     if (!gameClient.configured()) {
@@ -260,6 +299,16 @@ export default {
     try {
       const agentDeviceId = getAgentDeviceId();
       if (!this.visible || revision !== this.revision) return;
+      const showConfirmation = code => this.showConfirmation(code, revision);
+      const pending = gameClient.resumePairing?.(agentDeviceId, signal, showConfirmation);
+      if (pending) {
+        const saved = await pending;
+        if (!this.visible || revision !== this.revision) return;
+        gameClient.acceptSession(saved);
+        this.refreshAccount();
+        this.showBindingSuccess();
+        return;
+      }
       this.setData({ scanPhase: 'camera', scanTitle: '扫描绑定码', status: '允许相机访问，将手机二维码对准框内' });
       hintTimer = setTimeout(() => {
         if (this.visible && revision === this.revision) {
@@ -279,7 +328,7 @@ export default {
       this.playScanDetected();
       this.setData({ scanPhase: 'binding', scanTitle: '正在绑定眼镜',
         scanHint: '短提示音表示读到了二维码，请等待「眼镜绑定成功」后自动返回。', status: '已读到二维码，正在绑定眼镜…' });
-      const saved = await gameClient.claim(raw, agentDeviceId, signal);
+      const saved = await gameClient.claim(raw, agentDeviceId, signal, showConfirmation);
       if (!this.visible || revision !== this.revision) return;
       gameClient.acceptSession(saved);
       this.refreshAccount();
@@ -291,12 +340,12 @@ export default {
           : this.data.scanPhase === 'camera' ? '扫码未完成' : '眼镜绑定失败';
         const status = error.code === 'DEVICE_ALREADY_BOUND' ? '这副眼镜已有绑定，请先在原微信账号的小程序解除绑定'
           : error.message || '本次操作未完成，请稍后重试';
-        const scanHint = error.code === 'TICKET_EXPIRED'
+        const scanHint = ['TICKET_EXPIRED', 'DEVICE_PAIRING_EXPIRED'].includes(error.code)
           ? '手机留在绑定码页等待新码；刷新失败点「重试获取绑定码」。单击退出后重新扫码。'
           : error.code === 'DEVICE_ALREADY_BOUND'
             ? '原微信账号在小程序首页点「解除眼镜绑定」，再用新账号获取绑定码。'
             : '处理上方提示后，可点「重新尝试」；也可单击镜腿退出，再进入扫码页。';
-        this.setData({ scanPhase: 'error', scanTitle, scanHint, status });
+        this.setData({ scanPhase: 'error', scanTitle, scanHint, status, confirmationCode: '' });
       }
     } finally {
       if (hintTimer != null) clearTimeout(hintTimer);
@@ -342,7 +391,9 @@ export default {
     } catch (error) {
       if (this.visible && revision === this.revision) {
         this.refreshAccount();
-        this.setData({ status: error.status === 401 ? '登录已失效，请重新扫码绑定。' : '上传未完成，成绩已保存在此账号下，可稍后重试。' });
+        this.setData({ status: error.status === 401 ? '登录已失效，请重新扫码绑定。'
+          : error.code === 'DEVICE_SIGNATURE_REQUIRED' ? '请先升级绑定，待传成绩已保留。'
+            : '上传未完成，成绩已保存在此账号下，可稍后重试。' });
       }
     } finally { if (revision === this.revision) this.setData({ busy: false }); }
   },
@@ -383,6 +434,8 @@ export default {
           bindtap="tapThird">{{thirdAction}}</button>
         <button ink:if="{{fourthAction}}" class="action {{selected === 3 ? 'selected' : ''}}"
           bindtap="tapFourth">{{fourthAction}}</button>
+        <button ink:if="{{fifthAction}}" class="action {{selected === 4 ? 'selected' : ''}}"
+          bindtap="tapFifth">{{fifthAction}}</button>
       </view>
     </view>
     <view ink:if="{{view === 'board'}}" class="account-section">
@@ -403,9 +456,10 @@ export default {
         <button class="action {{selected === 2 ? 'selected' : ''}}" bindtap="showAccount">返回账号</button>
       </view>
     </view>
-    <view ink:if="{{view === 'scan'}}" class="finder">
+    <view ink:if="{{view === 'scan' || view === 'verify'}}" class="finder">
       <text class="finder-title">{{scanTitle}}</text>
-      <text ink:if="{{!bound}}" class="finder-status">{{status}}</text>
+      <text ink:if="{{confirmationCode}}" class="confirmation-code">{{confirmationCode}}</text>
+      <text ink:if="{{!bound || view === 'verify'}}" class="finder-status">{{status}}</text>
       <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device')}}" class="finder-card-guide">
         <text>手机小程序点「绑定眼镜」</text>
         <text>按提示登录、授权手机号，获取绑定码</text>
@@ -419,17 +473,17 @@ export default {
         </view>
       </view>
       <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device' || scanPhase === 'camera')}}" class="finder-notes">
-        <text>读到码会响短音，无需按键；等「眼镜绑定成功」自动返回。</text>
+        <text>读到码会响短音；看到数字后，在小程序核对并确认。</text>
         <text>扫不到：调亮手机屏幕、避开反光。码过期后，等手机自动刷新。</text>
       </view>
       <text ink:if="{{!bound && scanHint}}" class="finder-hint">{{scanHint}}</text>
-      <view ink:if="{{!bound && scanPhase === 'error'}}" class="actions">
+      <view ink:if="{{scanPhase === 'error'}}" class="actions">
         <button class="action finder-retry" bindtap="retryScan">重新尝试</button>
         <button class="action finder-return" bindtap="returnToGame">返回游戏</button>
       </view>
-      <text ink:if="{{!bound}}" class="finder-exit" bindtap="exitScan">单击镜腿退出扫码</text>
+      <text ink:if="{{!bound || view === 'verify'}}" class="finder-exit" bindtap="exitScan">单击镜腿返回</text>
     </view>
-    <text ink:if="{{view !== 'scan'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
+    <text ink:if="{{view === 'account' || view === 'board'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
   </view>
 </page>
 
@@ -448,6 +502,7 @@ export default {
 .mine { font-size: 12px; line-height: 15px; color: #b8b8b8; }
 .finder { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid #ffffff; }
 .finder-title { font-size: 18px; font-weight: bold; line-height: 24px; text-align: center; }
+.confirmation-code { font-size: 34px; font-weight: bold; line-height: 40px; text-align: center; }
 .finder-status { font-size: 14px; line-height: 19px; text-align: center; }
 .finder-card-guide { font-size: 12px; line-height: 17px; color: #cccccc; text-align: center; }
 .finder-body, .finder-notes, .finder-hint { display: none; }

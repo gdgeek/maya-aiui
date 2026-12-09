@@ -607,6 +607,18 @@ test('startup without a saved credential offers the normal local/bind choices wi
   assert.equal(f.page.scores.active(), null);
 });
 
+test('an unsigned existing binding can open the upgrade confirmation even after ranked writes require a signature', async t => {
+  const f = await fixture(t, { scoreRun: () => ({ httpStatus: 403,
+    body: { error: { code: 'DEVICE_SIGNATURE_REQUIRED', message: '请升级绑定' } } }) });
+  await f.finishStartup();
+  assert.equal(f.page.offline, false);
+  assert.equal(f.page.data.action, '单机开局');
+  assert.equal(f.page.data.secondaryLabel, '升级绑定');
+  assert.equal(f.page.data.accountAvailable, true);
+  f.page.pressSecondary();
+  assert.deepEqual(f.navigations, ['/pages/account/index?entry=upgrade']);
+});
+
 test('an unbound device waits for its public network probe before showing the continue prompt', async t => {
   const publicRank = deferred();
   const f = await fixture(t, { credential: false, intro: true, rank: () => publicRank.promise });

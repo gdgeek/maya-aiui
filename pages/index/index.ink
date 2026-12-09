@@ -353,6 +353,7 @@ export default {
     this.introSkipKey = null;
     this.ignoreIntroEnterUntil = 0;
     this.offline = false;
+    this.signingUpgradeNeeded = false;
     this.cloudMessage = '';
     this.weeklyIntroOwner = '';
     this.weeklyIntroDone = false;
@@ -940,6 +941,7 @@ export default {
     this.announcer.cancel();
     this.phase = 'ready';
     this.campaignPreload = null;
+    this.signingUpgradeNeeded = false;
     const saved = gameClient.storedSession();
     if (!gameClient.configured()) {
       this.offline = true;
@@ -972,10 +974,11 @@ export default {
       this.campaignRecord = loaded?.campaign.state ?? null;
       this.campaignPreload = loaded?.campaign ?? null;
       this.offline = false;
-    } catch {
+    } catch (error) {
       if (this.startupRequest !== controller) return;
-      this.offline = true;
-      gameClient.lockLinkedSession();
+      this.signingUpgradeNeeded = error.code === 'DEVICE_SIGNATURE_REQUIRED' && Boolean(gameClient.needsSigningUpgrade?.());
+      this.offline = !this.signingUpgradeNeeded;
+      if (this.offline) gameClient.lockLinkedSession();
       this.scores.reset();
       this.setData({ playerWeeklyRank: '' });
       this.campaignRecord = null;
@@ -1134,22 +1137,23 @@ export default {
     this.helpReturn = null;
     const checking = !this.offline && this.accountAccessBlocked();
     const bound = !this.offline && Boolean(gameClient.session()) && !checking;
-    const campaign = bound && campaignBound(gameClient.session());
+    const upgrade = bound && this.signingUpgradeNeeded && Boolean(gameClient.needsSigningUpgrade?.());
+    const campaign = bound && !upgrade && campaignBound(gameClient.session());
     const showBinding = !this.offline && !checking && !bound;
     this.phase = 'ready';
     this.phaseAt = time;
     this.syncMusic();
     this.setData({
       networkTitle: '', networkStatus: '',
-      action: bound ? '冲分模式' : '单机开局',
+      action: bound && !upgrade ? '冲分模式' : '单机开局',
       helpSingleHint: '',
       showBinding, showChoices: true,
-      secondaryLabel: this.offline ? '绑定微信' : campaign ? '战役模式' : checking ? '正在验证绑定' : '扫码绑定微信',
-      secondaryAction: this.offline ? 'bind-disabled' : campaign ? 'campaign' : 'bind',
+      secondaryLabel: this.offline ? '绑定微信' : upgrade ? '升级绑定' : campaign ? '战役模式' : checking ? '正在验证绑定' : '扫码绑定微信',
+      secondaryAction: this.offline ? 'bind-disabled' : upgrade ? 'upgrade' : campaign ? 'campaign' : 'bind',
       secondaryDisabled: this.offline,
       homeIndex: 0, accountAvailable: !this.offline && !checking, pose: 'avatar-portrait',
       title: '码鸭制造',
-      prompt: this.offline ? '服务不可用 · 离线模式' : '单击选择亮框',
+      prompt: this.offline ? '服务不可用 · 离线模式' : upgrade ? '升级绑定后可联网计分' : '单击选择亮框',
       left: campaign && this.campaignRecord ? campaignRecordLabel(this.campaignRecord) : '小关 +1 · Boss +3',
       hearts: lifeHearts(sprint.lives, sprint.lives),
       right: bound && this.weeklyIntroOwner === sessionStamp(gameClient.session()) && this.weeklyIntroLabel
@@ -1169,7 +1173,8 @@ export default {
     if (!this.visible || !this.context || this.entering || this.data.introImage || this.data.networkTitle
       || !this.data.showChoices || this.data.secondaryDisabled) return;
     if (this.phase === 'ready' && this.data.secondaryAction === 'campaign') this.startCampaign(now());
-    else if ((this.phase === 'ready' || this.phase === 'sprintResult') && this.data.secondaryAction === 'bind') this.openAccount();
+    else if ((this.phase === 'ready' || this.phase === 'sprintResult')
+      && ['bind', 'upgrade'].includes(this.data.secondaryAction)) this.openAccount();
   },
 
   async startCampaign(time) {
@@ -1229,7 +1234,7 @@ export default {
     if (!this.data.accountAvailable || this.entering || this.data.networkTitle || this.accountAccessBlocked()) return;
     this.cancelExitIntent();
     this.music.unlock();
-    const entry = this.data.showBinding ? '?entry=bind' : '';
+    const entry = this.data.showBinding ? '?entry=bind' : this.data.secondaryAction === 'upgrade' ? '?entry=upgrade' : '';
     wx.navigateTo({ url: `/pages/account/index${entry}` });
   },
 

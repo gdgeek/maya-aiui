@@ -34,6 +34,30 @@ function deferredClient() {
 }
 const board = (period, name) => ({ period, items: [{ rank: 1, userId: '1', nickname: name, score: 100 }], me: null });
 
+test('binding upgrade displays the six-digit comparison code without reopening the camera', async () => {
+  let finish;
+  const identity = { deviceBound: true, user: { nickname: '已绑定玩家' } };
+  const client = { configured: () => true, session: () => identity,
+    needsSigningUpgrade: () => !identity.signingKey,
+    upgradeSigning(id, signal, displayCode) {
+      assert.equal(id, agentDeviceId);
+      assert.equal(signal.aborted, false);
+      displayCode('042731');
+      return new Promise(resolve => { finish = () => { identity.signingKey = 'fixture'; resolve(identity); }; });
+    } };
+  const page = await loadAccount(client, { entry: 'upgrade' }, () => assert.fail('upgrade needs no scan'));
+  const showing = page.onShow();
+  assert.equal(page.data.view, 'verify');
+  assert.equal(page.data.confirmationCode, '042 731');
+  assert.match(page.data.status, /在小程序|小程序中/);
+  finish();
+  await showing;
+  assert.equal(page.data.view, 'account');
+  assert.equal(page.data.fifthAction, '');
+  assert.match(page.data.status, /已升级/);
+  page.onHide();
+});
+
 test('binding success stores the session, plays a sound and returns after showing the result', async () => {
   let session = null;
   let claims = 0;

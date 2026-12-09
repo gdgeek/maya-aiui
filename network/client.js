@@ -1,7 +1,9 @@
 import { PUBLIC_ORIGIN, API_BASE, GAME_ID } from './config.js';
+import { deviceSignatureHeaders, requireSigningCrypto, signingCredentials } from './request-signature.js';
 
 const SESSION_KEY = 'leqi-device-session-v1';
 const PENDING_KEY = 'leqi-pending-result-v1';
+const PAIRING_KEY = 'leqi-pending-device-pairing-v1';
 
 export function serviceOrigin(value) {
   if (!value) throw new Error('请先配置游戏服务域名');
@@ -12,18 +14,23 @@ export function serviceOrigin(value) {
   return url.origin;
 }
 
-export function bindingTicket(raw, origin) {
+function bindingCode(raw, origin) {
   const expected = serviceOrigin(origin);
   let url;
   try { url = new URL(raw); } catch { throw new Error('请扫描小程序内的绑定二维码'); }
   const tickets = url.searchParams.getAll('ticket');
+  const modes = url.searchParams.getAll('mode');
+  const secure = modes[0] === 'secure';
   if (url.origin !== expected || url.pathname !== '/bind' || url.username || url.password ||
-      url.hash || tickets.length !== 1 || [...url.searchParams.keys()].some(key => key !== 'ticket') ||
-      !/^[A-Za-z0-9_-]{32,160}$/.test(tickets[0] || '')) {
+      url.hash || tickets.length !== 1 || modes.length > 1 || (modes.length && !secure) ||
+      [...url.searchParams.keys()].some(key => key !== 'ticket' && key !== 'mode') ||
+      !(secure ? /^[a-f0-9]{64}$/ : /^[A-Za-z0-9_-]{32,160}$/).test(tickets[0] || '')) {
     throw new Error('这不是本游戏的绑定二维码');
   }
-  return tickets[0];
+  return { ticket: tickets[0], secure };
 }
+
+export function bindingTicket(raw, origin) { return bindingCode(raw, origin).ticket; }
 
 export function sessionStamp(session) {
   return session ? `${session.user.id}:${session.accessToken}` : '';
@@ -36,8 +43,17 @@ function deviceIdentity(value) {
   return value;
 }
 
+function pausePairing(signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) { reject(new Error('操作已取消')); return; }
+    const cancel = () => { clearTimeout(timer); reject(new Error('操作已取消')); };
+    const timer = setTimeout(() => { signal?.removeEventListener('abort', cancel); resolve(); }, 1800);
+    signal?.addEventListener('abort', cancel, { once: true });
+  });
+}
+
 export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.localStorage,
-  fetcher = globalThis.fetch, clock = () => Date.now() } = {}) {
+  fetcher = globalThis.fetch, clock = () => Date.now(), pairingDelay = pausePairing } = {}) {
   let confirmedDeviceToken = null;
   let linkedConfirmationRevision = 0;
   function read(key) {
@@ -69,16 +85,19 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     confirmedDeviceToken = null;
     remove(SESSION_KEY);
     remove(PENDING_KEY);
+    remove(PAIRING_KEY);
   }
 
-  function linkedSession(data, agentDeviceId) {
+  function linkedSession(data, agentDeviceId, signed = false) {
     if (data?.deviceBound !== true || typeof data.accessToken !== 'string' || !data.accessToken ||
         !data.user?.phoneVerified || typeof data.user.id !== 'string' ||
-        !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= clock()) {
+        !Number.isFinite(Date.parse(data.expiresAt)) || Date.parse(data.expiresAt) <= clock() ||
+        (signed && !signingCredentials(data.bindingId, data.signingKey))) {
       throw new Error('绑定会话无效，请重新扫码绑定');
     }
     const { id, nickname, phoneVerified, phoneMasked } = data.user;
     return { origin, accessToken: data.accessToken, expiresAt: data.expiresAt, deviceBound: true,
+      ...(signed ? { bindingId: data.bindingId, signingKey: data.signingKey } : {}),
       agentDeviceId, user: { id, nickname, phoneVerified, phoneMasked } };
   }
   async function request(path, { method = 'GET', body, token, signal } = {}) {
@@ -89,14 +108,23 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     if (signal?.aborted) controller.abort();
     else signal?.addEventListener('abort', abort, { once: true });
     try {
-      const response = await fetcher(base + API_BASE + path, {
+      if (controller.signal.aborted) throw new Error('操作已取消');
+      const target = API_BASE + path;
+      const json = body === undefined ? undefined : JSON.stringify(body);
+      const current = token && !['GET', 'HEAD'].includes(method) ? session() : null;
+      const signed = current?.accessToken === token && signingCredentials(current?.bindingId, current?.signingKey)
+        ? await deviceSignatureHeaders({ origin: base, method, target, json, bindingId: current.bindingId,
+          signingKey: current.signingKey, now: clock() }) : {};
+      if (controller.signal.aborted) throw new Error('操作已取消');
+      const response = await fetcher(base + target, {
         method, signal: controller.signal, credentials: 'omit',
-        headers: { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        ...(body ? { body: JSON.stringify(body) } : {}),
+        headers: { Accept: 'application/json', ...(json === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}), ...signed },
+        ...(json === undefined ? {} : { body: json }),
       });
       let data;
-      try { data = await response.json(); } catch { throw new Error('服务返回异常，请稍后重试'); }
+      try { data = await response.json(); }
+      catch { throw Object.assign(new Error('服务返回异常，请稍后重试'), { status: response.ok ? 502 : response.status }); }
       // Some runtimes can finish an already-cancelled fetch. Ignore that reply
       // before a late 401 can discard the saved account and its queued score.
       if (controller.signal.aborted) throw new Error('操作已取消');
@@ -109,14 +137,94 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
       }
       return data;
     } catch (error) {
-      if (controller.signal.aborted) throw new Error(signal?.aborted ? '操作已取消' : '网络超时，请稍后重试');
-      if (error instanceof TypeError && !error.status) throw new Error('暂时无法连接游戏服务，请检查网络');
+      if (controller.signal.aborted) {
+        if (signal?.aborted) throw new Error('操作已取消');
+        throw Object.assign(new Error('网络超时，请稍后重试'), { code: 'NETWORK_TIMEOUT' });
+      }
+      if (error instanceof TypeError && !error.status) {
+        throw Object.assign(new Error('暂时无法连接游戏服务，请检查网络'), { code: 'NETWORK_UNAVAILABLE' });
+      }
       throw error;
     } finally {
       if (timer != null) clearTimeout(timer);
       signal?.removeEventListener('abort', abort);
     }
   }
+
+  function pairingResponse(data) {
+    if (!/^[a-f0-9]{32}$/.test(data?.requestId || '') || !/^[a-f0-9]{64}$/.test(data?.claimSecret || '')
+        || !/^\d{6}$/.test(data?.confirmationCode || '') || !Number.isFinite(Date.parse(data?.expiresAt))) {
+      throw new Error('绑定申请无效，请重新尝试');
+    }
+    const { requestId, claimSecret, confirmationCode, expiresAt } = data;
+    return { requestId, claimSecret, confirmationCode, expiresAt };
+  }
+
+  function pendingPairing(agentDeviceId, owner) {
+    const saved = read(PAIRING_KEY);
+    if (saved?.origin !== origin || saved.agentDeviceId !== agentDeviceId || saved.owner !== owner) return null;
+    try {
+      const pending = pairingResponse(saved);
+      // A confirmed claim can be redeemed for two minutes after confirmation.
+      if (Date.parse(pending.expiresAt) + 120_000 > clock()) return pending;
+    } catch { /* Discard malformed local data. */ }
+    remove(PAIRING_KEY);
+    return null;
+  }
+
+  async function startPairing(agentDeviceId, ticket, current, signal) {
+    requireSigningCrypto();
+    const owner = sessionStamp(current);
+    const pending = pairingResponse(await request('/bindings/device/pending', { method: 'POST',
+      token: current?.accessToken, body: { agentDeviceId, ...(ticket ? { ticket } : {}) }, signal }));
+    if (sessionStamp(storedSession()) !== owner) throw new Error('账号已变化，请重新尝试');
+    write(PAIRING_KEY, { ...pending, origin, agentDeviceId, owner });
+    return pending;
+  }
+
+  async function redeemPairing(pending, agentDeviceId, current, signal, onPending) {
+    requireSigningCrypto();
+    const owner = sessionStamp(current);
+    const cutoff = Date.parse(pending.expiresAt) + 120_000;
+    onPending?.(pending.confirmationCode);
+    while (clock() < cutoff) {
+      if (sessionStamp(storedSession()) !== owner) throw new Error('账号已变化，请重新尝试');
+      let data;
+      try {
+        data = await request(`/bindings/device/pending/${pending.requestId}/redeem`, { method: 'POST',
+          token: current?.accessToken, body: { claimSecret: pending.claimSecret }, signal });
+      } catch (error) {
+        const retryable = ['NETWORK_TIMEOUT', 'NETWORK_UNAVAILABLE'].includes(error.code) || error.status === 429 || error.status >= 500;
+        if (signal?.aborted || !retryable) {
+          if (!signal?.aborted && [401, 403, 404, 409, 410].includes(error.status)
+            && read(PAIRING_KEY)?.requestId === pending.requestId) remove(PAIRING_KEY);
+          throw error;
+        }
+      }
+      if (data?.status === 'confirmed') {
+        if (sessionStamp(storedSession()) !== owner || read(PAIRING_KEY)?.requestId !== pending.requestId) {
+          throw new Error('绑定申请已变化，请重新尝试');
+        }
+        const linked = linkedSession(data, agentDeviceId, true);
+        if (current && sessionStamp(linked) !== owner) throw new Error('账号已变化，请重新尝试');
+        return linked;
+      }
+      if (data && data.status !== 'pending') throw new Error('绑定状态无效，请稍后重试');
+      if (data?.status === 'pending' && clock() >= Date.parse(pending.expiresAt)) break;
+      await pairingDelay(signal);
+    }
+    if (read(PAIRING_KEY)?.requestId === pending.requestId) remove(PAIRING_KEY);
+    throw Object.assign(new Error('确认码已过期，请重新尝试'), { code: 'TICKET_EXPIRED' });
+  }
+
+  function acceptSession(value, preservePending = false) {
+    write(SESSION_KEY, value);
+    linkedConfirmationRevision++;
+    confirmedDeviceToken = value.deviceBound || value.rokidBound ? value.accessToken : null;
+    if (!preservePending) remove(PENDING_KEY);
+    remove(PAIRING_KEY);
+  }
+
   return {
     origin, session, storedSession, clearSession, request,
     lockLinkedSession() { linkedConfirmationRevision++; confirmedDeviceToken = null; },
@@ -156,18 +264,36 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
       return session();
     },
     configured() { try { serviceOrigin(origin); return true; } catch { return false; } },
-    async claim(raw, agentDeviceId, signal) {
-      const ticket = bindingTicket(raw, origin);
+    async claim(raw, agentDeviceId, signal, onPending) {
+      const { ticket, secure } = bindingCode(raw, origin);
       const id = deviceIdentity(agentDeviceId);
+      if (secure) {
+        return redeemPairing(await startPairing(id, ticket, null, signal), id, null, signal, onPending);
+      }
       const data = await request('/bindings/device/claim', { method: 'POST', body: { ticket, agentDeviceId: id }, signal });
       return linkedSession(data, id);
     },
-    acceptSession(value) {
-      write(SESSION_KEY, value);
-      linkedConfirmationRevision++;
-      confirmedDeviceToken = value.deviceBound || value.rokidBound ? value.accessToken : null;
-      remove(PENDING_KEY);
+    resumePairing(agentDeviceId, signal, onPending) {
+      const id = deviceIdentity(agentDeviceId);
+      const pending = !storedSession() && pendingPairing(id, '');
+      return pending ? redeemPairing(pending, id, null, signal, onPending) : null;
     },
+    needsSigningUpgrade() {
+      const current = session();
+      return Boolean(current?.deviceBound && !signingCredentials(current.bindingId, current.signingKey));
+    },
+    async upgradeSigning(agentDeviceId, signal, onPending) {
+      const current = session();
+      const id = deviceIdentity(agentDeviceId);
+      if (!current?.deviceBound || current.agentDeviceId !== id) throw new Error('请先恢复眼镜绑定');
+      if (signingCredentials(current.bindingId, current.signingKey)) return current;
+      const pending = pendingPairing(id, sessionStamp(current)) || await startPairing(id, null, current, signal);
+      const linked = await redeemPairing(pending, id, current, signal, onPending);
+      if (signal?.aborted || sessionStamp(storedSession()) !== sessionStamp(current)) throw new Error('账号已变化，请重新尝试');
+      acceptSession(linked, true);
+      return linked;
+    },
+    acceptSession,
     async logout() {
       const current = session();
       if (!current) return false;
