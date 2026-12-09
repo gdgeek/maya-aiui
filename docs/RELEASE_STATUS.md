@@ -4,7 +4,7 @@
 
 ## 源码与发布版本
 
-眼镜使用 gdgeek/maya-aiui，API、Admin 与小程序使用 42task/maya-server。完整源码入口均为 `codex/maya-full-source-20261209`。眼镜包版本为 1.0.30，包含战役云存档、启动联网动画与离线回退，以及帮助页单击继续、长按回首页。
+眼镜使用 gdgeek/maya-aiui，API、Admin 与小程序使用 42task/maya-server。两个仓库的 `main` 提供现行开发源码。`codex/maya-full-source-20261209` 保留 12 月 9 日的源码快照。眼镜包版本为 1.0.30，包含战役云存档、启动联网动画与离线回退，以及帮助页单击继续、长按回首页。
 
 - 2026 年 12 月 9 日 11:31，已在 AIUI Studio 将眼镜包 1.0.30 以 v1.1.0 送审，提交回执显示审核中。
 - 2026 年 12 月 9 日 11:46，平台发布提交 `527576c9a1cadf37dec909e6502fe5f1e8291bba` 上线新版用户协议和隐私政策，API 与 Admin 版本一致。

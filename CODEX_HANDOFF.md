@@ -4,27 +4,42 @@
 
 ## 在另一台电脑开始
 
-在同一父目录中克隆两套工程，保持下面的目录名，音乐脚本和跨端配置使用这种相邻关系。
+新电脑从两个仓库的 `main` 克隆。在同一父目录下使用下面的目录名，音乐脚本和跨端配置依赖这种相邻关系。
 
 ```sh
 mkdir maya-workspace
 cd maya-workspace
-git clone --branch codex/maya-full-source-20261209 https://github.com/gdgeek/maya-aiui.git xin-hao-ji-xiu
-git clone --branch codex/maya-full-source-20261209 https://github.com/42task/maya-server.git leqi-platform
+git clone --branch main https://github.com/gdgeek/maya-aiui.git xin-hao-ji-xiu
+git clone --branch main https://github.com/42task/maya-server.git leqi-platform
 ```
 
 | 仓库 | 内容 | 接手入口 |
 | --- | --- | --- |
-| [gdgeek/maya-aiui](https://github.com/gdgeek/maya-aiui/tree/codex/maya-full-source-20261209) | 眼镜游戏、全部运行素材、配乐制作脚本、早期按键样例、协议文案 | 仓库根 `CODEX_HANDOFF.md`、`AGENTS.md`、`README.md` |
-| [42task/maya-server](https://github.com/42task/maya-server/tree/codex/maya-full-source-20261209) | API、小程序、Admin、数据库迁移、部署、精选设计与品牌素材 | 仓库根 `CODEX_HANDOFF.md`、`CONTRACT.md`、`deploy/README.md` |
+| [gdgeek/maya-aiui](https://github.com/gdgeek/maya-aiui/tree/main) | 眼镜游戏、全部运行素材、配乐制作脚本、早期按键样例、协议文案 | 仓库根 `CODEX_HANDOFF.md`、`AGENTS.md`、`README.md` |
+| [42task/maya-server](https://github.com/42task/maya-server/tree/main) | API、小程序、Admin、数据库迁移、部署、精选设计与品牌素材 | 仓库根 `CODEX_HANDOFF.md`、`CONTRACT.md`、`deploy/README.md` |
 
-本次完整源码保存在两仓的同名分支。2026 年 12 月 8 日的交接快照仍保留在 `codex/handoff-20261208`。眼镜仓库的 `handoff-lock.json` 固定配套平台提交；若需重现本次交付，克隆后将平台 checkout 到其中记录的提交。
+已有克隆先在两仓运行 `git status --short --branch`，并保留已有工作。然后从共同父目录执行以下命令，把本地 `main` 快进到远程 `main`。如果拉取提示分支已分叉，先检查两个分支各自的提交。
 
-首次克隆后可执行 `node xin-hao-ji-xiu/scripts/verify-handoff.mjs`，按 `handoff-lock.json` 核对两个仓库的公开文件。开始开发后文件变化属于正常现象，该命令用于重现交接快照。
+```sh
+git -C xin-hao-ji-xiu switch main
+git -C xin-hao-ji-xiu pull --ff-only origin main
+git -C leqi-platform switch main
+git -C leqi-platform pull --ff-only origin main
+```
 
-在 Codex 中打开共同父目录 `maya-workspace`，将下面的文字作为新电脑的第一条指令：
+在 Codex 中打开共同父目录 `maya-workspace`，可用下面的文字作为新电脑的第一条指令。
 
-> 请先读取 xin-hao-ji-xiu/AGENTS.md、xin-hao-ji-xiu/CODEX_HANDOFF.md、leqi-platform/AGENTS.md 和 leqi-platform/CONTRACT.md，核对两个仓库的分支、提交及工作区状态。按索引恢复依赖并运行对应测试，然后继续我提出的开发需求。保留现有业务规则和未提交修改，私密配置不进入 GitHub。
+> 请先读取 xin-hao-ji-xiu/AGENTS.md、xin-hao-ji-xiu/CODEX_HANDOFF.md、leqi-platform/AGENTS.md 和 leqi-platform/CONTRACT.md，检查两个仓库的提交及工作区状态。保留未提交修改，从各仓库的远程 main 同步接手源码，按索引恢复配置、安装依赖并运行对应测试。保留现有业务规则，私密配置不进入 GitHub。平台 publish 仅用于生产发布。
+
+### 重现历史交接快照
+
+日常接手在两仓的 `main` 上运行后文的开发测试。如需逐文件核对 2026 年 12 月 9 日交接快照，另建一份相邻克隆，在其共同父目录检出下面的固定提交，再按快照中的 `handoff-lock.json` 验证。
+
+```sh
+git -C xin-hao-ji-xiu switch --detach cc5a1406a07e7f47a9bee0f35b80b7bfdb90b55f
+git -C leqi-platform switch --detach 1f9e9ac510017d8ff42b8b078d290dd35902038f
+node xin-hao-ji-xiu/scripts/verify-handoff.mjs
+```
 
 ## 私密配置恢复
 
@@ -157,9 +172,9 @@ aix pack . -o ../leqi-platform/artifacts/码鸭制造-设备扫码绑定.aix --e
 
 ## 当前状态与后续工作
 
-交接分支纳入旧电脑尚未提交的设备绑定、首页本周分和资料交互等修改，并与远程已有设备绑定和法务更新核对。历史的本地分支名、旧 handoff 文档中的提交号和发布包不能替代本次接手分支。
+两个仓库的 `main` 包含本次接手的眼镜游戏、设备绑定、战役云存档、微信小程序、API 与 Admin 源码。
 
-1. 在新电脑完成克隆、私密配置恢复和测试，确认当前源码与配套平台版本。
+1. 在新电脑克隆两个仓库的 `main`，恢复私密配置并运行测试，记录两仓的提交号。
 2. 真机确认新版扫码绑定、解绑重绑、旧会话撤销、帮助返回与退出、完整一局提交及失败重试。
 3. 确认真实微信手机号授权、管理员扫码确认登录、原生昵称头像、好友分享、朋友圈预览和邀请资格。
 4. 按最新源码重测并重新打包，更新安装包、校验值与版本记录。此前眼镜草稿包早于最新首页和返回流程，不能直接当最终包使用。
