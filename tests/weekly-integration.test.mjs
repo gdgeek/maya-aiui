@@ -34,10 +34,12 @@ async function loadGame({ initialSession = boundUser(), configured = true, leade
   const script = (await readFile(file, 'utf8')).match(/<script setup>([\s\S]*?)<\/script>/)[1];
   const state = { current: initiallyLocked ? null : initialSession, saved: initialSession };
   const boardRequests = [], uploads = [], spoken = [], events = [];
-  let scoreActive = false;
+  let preparedOwner = null, activeOwner = null;
+  let pendingUpload = null;
   let announcerDestroyed = false;
   const client = {
     configured: () => configured, session: () => state.current, storedSession: () => state.saved,
+    pending: () => pendingUpload,
     lockLinkedSession() {},
     acceptSession(value) { state.current = value; state.saved = value; },
     clearSession() { state.current = null; state.saved = null; },
@@ -48,19 +50,33 @@ async function loadGame({ initialSession = boundUser(), configured = true, leade
       return state.current;
     },
     leaderboard(period, signal) {
-      const request = { period, signal };
+      const request = { period, signal, owner: state.current?.user?.id ?? null };
       boardRequests.push(request);
       return leaderboard ? leaderboard(request) : Promise.resolve(weeklyBoard());
     },
   };
   const scores = {
-    reset() { scoreActive = false; }, active: () => scoreActive,
-    async begin() { scoreActive = true; return true; },
+    reset() { preparedOwner = null; activeOwner = null; },
+    active: () => Boolean(activeOwner && activeOwner === state.current?.accessToken),
+    async preload(signal) {
+      if (signal?.aborted || pendingUpload || !state.current?.deviceBound) return false;
+      preparedOwner = state.current.accessToken;
+      return true;
+    },
+    beginPrepared() {
+      if (!preparedOwner || preparedOwner !== state.current?.accessToken) return false;
+      activeOwner = preparedOwner;
+      preparedOwner = null;
+      return true;
+    },
     finish(scoring) {
-      scoreActive = false;
-      const pending = deferred();
-      uploads.push({ scoring, ...pending });
-      return pending.promise;
+      activeOwner = null;
+      const upload = { scoring, ...deferred() };
+      pendingUpload = upload;
+      uploads.push(upload);
+      return upload.promise.finally(() => {
+        if (pendingUpload === upload) pendingUpload = null;
+      });
     },
   };
   const announcer = {
@@ -82,12 +98,13 @@ async function loadGame({ initialSession = boundUser(), configured = true, leade
     }
   }
   const source = script.replace(/import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];?/g, '').replace('export default', 'return');
-  const definition = new Function(...names, source)(...values);
+  const definition = new Function(...names, 'wx', source)(...values, { createCanvasContext: () => ({}) });
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value); },
     paint() {}, queueFrame() {}, prepareRound() { this.phase = 'cue'; } };
   page.onLoad({});
   page.visible = true;
   page.context = {};
+  await scores.preload();
   return { page, state, boardRequests, uploads, spoken, events };
 }
 
@@ -134,13 +151,21 @@ test('binding recovery welcomes with the current week rank once per owner and on
   relaunched.page.onUnload();
 });
 
-test('unbound players do not request weekly ranks or speak a welcome', async () => {
+test('unbound startup checks connectivity through the public week board without speaking a welcome', async () => {
   for (const initialSession of [null, { ...boundUser(), deviceBound: false }]) {
-    const { page, boardRequests, spoken } = await loadGame({ initialSession });
-    page.showHome(0);
-    page.onShow();
+    const publicBoard = deferred();
+    const { page, boardRequests, spoken } = await loadGame({ initialSession, leaderboard: () => publicBoard.promise });
+    page.startupIntro.finished = true;
+    const startup = page.onReady();
     await flush();
-    assert.equal(boardRequests.length, 0);
+    assert.equal(boardRequests.length, 1);
+    assert.equal(boardRequests[0].period, 'week');
+    assert.equal(boardRequests[0].owner, null);
+    publicBoard.resolve({ ...weeklyBoard(), me: null });
+    await startup;
+    assert.equal(page.data.action, '单机开局');
+    assert.equal(page.data.secondaryAction, 'bind');
+    assert.equal(page.data.secondaryDisabled, false);
     assert.deepEqual(spoken, []);
     page.onUnload();
   }
@@ -268,19 +293,29 @@ test('a result received while hidden is retained and announced when the result p
   page.onUnload();
 });
 
-test('starting another run discards an earlier upload response even if the new run already ended', async () => {
-  const { page, uploads, spoken } = await loadGame({ configured: false });
+test('immediate replay plays locally and ignores an old upload response even after the replay ends', async () => {
+  const initialSession = boundUser();
+  initialSession.user.phoneVerified = true;
+  const { page, uploads, spoken } = await loadGame({ configured: false, initialSession });
   await page.startSprint(0);
   completeOpening(page);
   page.showSprintResult(4000, 'defeat');
   await page.startSprint(5000);
+  assert.equal(page.phase, 'cue');
+  assert.equal(page.cloudMessage, '本局仅保存本地');
   completeOpening(page, 6000);
   page.showSprintResult(8000, 'defeat');
-  assert.equal(uploads.length, 2);
+  assert.equal(uploads.length, 1, 'replaying before settlement must not upload the local replay');
   uploads[0].resolve(improvedResult({ beatenUsers: 99 }));
   await flush();
+  assert.equal(page.phase, 'sprintResult');
   assert.equal(page.weeklyOutcome, null);
   assert.deepEqual(spoken, []);
+  await page.startSprint(9000);
+  assert.equal(page.cloudMessage, '本局计入排行榜', 'the result screen prepares a new grant after settlement');
+  completeOpening(page, 10000);
+  page.showSprintResult(12000, 'defeat');
+  assert.equal(uploads.length, 2);
   uploads[1].resolve(improvedResult({ beatenUsers: 3 }));
   await flush();
   assert.deepEqual(spoken, ['恭喜！本周成绩提高了，你已经赢过了3位玩家。']);

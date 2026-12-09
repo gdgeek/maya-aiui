@@ -14,6 +14,10 @@ export function roundRandom(gameId, variant) {
   return keyedRandom(`round:${gameId}:${variant}`);
 }
 
+export function randomRoundSeed(random = Math.random) {
+  return Math.floor(random() * 0x100000000);
+}
+
 function shuffleChapters(chapters, seed, loop) {
   const random = keyedRandom(`chapters:${seed}:${loop}`);
   const order = [...chapters];

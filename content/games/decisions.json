@@ -1,0 +1,702 @@
+{
+  "strange": {
+    "focus": "识破",
+    "games": [
+      {
+        "id": "strange-01",
+        "type": "strange-seal",
+        "prop": "ghost",
+        "title": "验幽灵工牌",
+        "winLine": "照片里没人，章没问题",
+        "loseLine": "幽灵还得刷一次脸",
+        "params": {
+          "inverse": false,
+          "reveal": 0.16
+        }
+      },
+      {
+        "id": "strange-02",
+        "type": "strange-shadow",
+        "prop": "umbrella",
+        "title": "选有影雨伞",
+        "winLine": "伞影一起报了工时",
+        "loseLine": "伞把影子退回厂家",
+        "params": {
+          "count": 3,
+          "inverse": false
+        }
+      },
+      {
+        "id": "strange-03",
+        "type": "strange-steady",
+        "prop": "lamp",
+        "title": "等真灯令",
+        "winLine": "灯亮两边才算上线",
+        "loseLine": "被考勤灯骗打卡了",
+        "params": {
+          "goal": 0.68,
+          "width": 0.15,
+          "fake": 0.26
+        }
+      },
+      {
+        "id": "strange-04",
+        "type": "strange-vote",
+        "prop": "bill",
+        "title": "给空单判真",
+        "winLine": "空白是真，要求是假的",
+        "loseLine": "账单自己投了反对票",
+        "params": {
+          "inverse": false,
+          "reveal": 0.26,
+          "mustChange": true
+        }
+      },
+      {
+        "id": "strange-05",
+        "type": "strange-shadow",
+        "prop": "hat",
+        "title": "识破隐身帽",
+        "winLine": "真帽子不占头",
+        "loseLine": "帽子和脑袋走散了",
+        "params": {
+          "count": 3,
+          "inverse": true
+        }
+      },
+      {
+        "id": "strange-06",
+        "type": "strange-seal",
+        "prop": "ticket",
+        "title": "验反印门票",
+        "winLine": "反着印反而能进",
+        "loseLine": "票背面还有背面",
+        "params": {
+          "inverse": true,
+          "reveal": 0.2
+        }
+      },
+      {
+        "id": "strange-07",
+        "type": "strange-steady",
+        "prop": "crown",
+        "title": "等转正王冠",
+        "winLine": "王冠准时，国王没来",
+        "loseLine": "王冠多算一颗头",
+        "params": {
+          "goal": 0.66,
+          "width": 0.13,
+          "fake": 0.27
+        }
+      },
+      {
+        "id": "strange-08",
+        "type": "strange-vote",
+        "prop": "key",
+        "title": "真假钥匙表决",
+        "winLine": "这把钥匙能开例会",
+        "loseLine": "另一把只开茶水间",
+        "params": {
+          "inverse": true,
+          "reveal": 0.25,
+          "mustChange": true
+        }
+      },
+      {
+        "id": "strange-09",
+        "type": "strange-shadow",
+        "prop": "ball",
+        "title": "找不落地球",
+        "winLine": "评为不沾地运动员",
+        "loseLine": "它被地板举报",
+        "params": {
+          "count": 4,
+          "inverse": true
+        }
+      },
+      {
+        "id": "strange-10",
+        "type": "strange-seal",
+        "prop": "bottle",
+        "title": "核双章香水",
+        "winLine": "真香写在合格证上",
+        "loseLine": "闻到了需求变更",
+        "params": {
+          "inverse": false,
+          "reveal": 0.25
+        }
+      },
+      {
+        "id": "strange-11",
+        "type": "strange-steady",
+        "prop": "cone",
+        "title": "等双亮角锥",
+        "winLine": "路障批准你通行",
+        "loseLine": "安全线单方面横移",
+        "params": {
+          "goal": 0.72,
+          "width": 0.12,
+          "fake": 0.23,
+          "twoDecoys": true
+        }
+      },
+      {
+        "id": "strange-12",
+        "type": "strange-vote",
+        "prop": "disk",
+        "title": "给软盘翻案",
+        "winLine": "只有旧周报是真的",
+        "loseLine": "周报开始自我复制",
+        "params": {
+          "inverse": false,
+          "reveal": 0.31
+        }
+      },
+      {
+        "id": "strange-13",
+        "type": "strange-shadow",
+        "prop": "sock",
+        "title": "挑会站的左袜",
+        "winLine": "袜影本月有全勤",
+        "loseLine": "袜子晾在平行世界",
+        "params": {
+          "count": 4,
+          "inverse": false
+        }
+      },
+      {
+        "id": "strange-14",
+        "type": "strange-seal",
+        "prop": "book",
+        "title": "验反章合同",
+        "winLine": "签反才是正确位置",
+        "loseLine": "右手写了左手的错",
+        "params": {
+          "inverse": true,
+          "reveal": 0.29
+        }
+      },
+      {
+        "id": "strange-15",
+        "type": "strange-steady",
+        "prop": "rocket",
+        "title": "等真出港灯",
+        "winLine": "火箭准时离开工位",
+        "loseLine": "燃料全被灯消耗了",
+        "params": {
+          "goal": 0.76,
+          "width": 0.11,
+          "fake": 0.33,
+          "twoDecoys": true
+        }
+      },
+      {
+        "id": "strange-16",
+        "type": "strange-vote",
+        "prop": "star",
+        "title": "给真星举手",
+        "winLine": "假星刚拿完加班费",
+        "loseLine": "天亮了才想投票",
+        "params": {
+          "inverse": true,
+          "reveal": 0.33
+        }
+      },
+      {
+        "id": "strange-17",
+        "type": "strange-shadow",
+        "prop": "plant",
+        "title": "挑无影绿植",
+        "winLine": "这株不遮同事阳光",
+        "loseLine": "植物投影是实习生",
+        "params": {
+          "count": 4,
+          "inverse": true
+        }
+      },
+      {
+        "id": "strange-18",
+        "type": "strange-seal",
+        "prop": "chip",
+        "title": "验会消失工牌",
+        "winLine": "芯片有影，员工没有",
+        "loseLine": "还没登录就下线了",
+        "params": {
+          "inverse": false,
+          "reveal": 0.34
+        }
+      },
+      {
+        "id": "strange-19",
+        "type": "strange-steady",
+        "prop": "flag",
+        "title": "拆掉假警示",
+        "winLine": "红旗申请变成绿灯",
+        "loseLine": "虚惊一次要写周报",
+        "params": {
+          "goal": 0.62,
+          "width": 0.095,
+          "fake": 0.2,
+          "twoDecoys": true
+        }
+      },
+      {
+        "id": "strange-20",
+        "type": "strange-vote",
+        "prop": "burger",
+        "title": "给飞饼改判",
+        "winLine": "饼在空中签了字",
+        "loseLine": "芝士拒绝回到地面",
+        "params": {
+          "inverse": false,
+          "reveal": 0.36
+        }
+      },
+      {
+        "id": "strange-21",
+        "type": "strange-shadow",
+        "prop": "cat",
+        "title": "选带尾巴影的猫",
+        "winLine": "猫影抢到了靠窗位",
+        "loseLine": "猫嫌影子不够独立",
+        "params": {
+          "count": 4,
+          "inverse": false
+        }
+      },
+      {
+        "id": "strange-22",
+        "type": "strange-seal",
+        "prop": "ghost",
+        "title": "验幽灵出席证",
+        "winLine": "缺席的人全来齐了",
+        "loseLine": "出席证承认它不在",
+        "params": {
+          "inverse": true,
+          "reveal": 0.37
+        }
+      },
+      {
+        "id": "strange-23",
+        "type": "strange-steady",
+        "prop": "ring",
+        "title": "等真假公章分明",
+        "winLine": "本章盖完自动下班",
+        "loseLine": "误签了一份延长班",
+        "params": {
+          "goal": 0.73,
+          "width": 0.09,
+          "fake": 0.27,
+          "twoDecoys": true
+        }
+      },
+      {
+        "id": "strange-24",
+        "type": "strange-vote",
+        "prop": "robot",
+        "title": "改最后一份判决",
+        "winLine": "机器人结论不加班",
+        "loseLine": "机器人又学会了收到",
+        "params": {
+          "inverse": true,
+          "reveal": 0.39
+        }
+      }
+    ],
+    "sprintOnly": [],
+    "boss": {
+      "id": "boss-strange",
+      "title": "给倒影办入职",
+      "prop": "ghost",
+      "winLine": "倒影比老板先打卡",
+      "loseLine": "人来了影子没来",
+      "stages": [
+        {
+          "prop": "ticket",
+          "type": "strange-seal",
+          "params": {
+            "inverse": true,
+            "reveal": 0.25,
+            "decisive": true
+          }
+        },
+        {
+          "prop": "ghost",
+          "type": "strange-steady",
+          "params": {
+            "goal": 0.71,
+            "width": 0.1,
+            "fake": 0.25,
+            "twoDecoys": true
+          }
+        },
+        {
+          "prop": "chip",
+          "type": "strange-vote",
+          "params": {
+            "inverse": true,
+            "reveal": 0.34,
+            "mustChange": true
+          }
+        }
+      ]
+    }
+  },
+  "iq": {
+    "focus": "记忆",
+    "games": [
+      {
+        "id": "iq-01",
+        "type": "iq-position",
+        "prop": "crown",
+        "title": "记住王冠哪格",
+        "winLine": "王冠归位，国王没来",
+        "loseLine": "王位被工位占了",
+        "params": {
+          "size": 3,
+          "reveal": 0.32
+        }
+      },
+      {
+        "id": "iq-02",
+        "type": "iq-copy",
+        "prop": "lamp",
+        "title": "暗抄灯格",
+        "winLine": "照抄成功，原件已灭",
+        "loseLine": "亮灯拍成了黑板",
+        "params": {
+          "size": 3,
+          "reveal": 0.34,
+          "reverse": false,
+          "twoFlips": false
+        }
+      },
+      {
+        "id": "iq-03",
+        "type": "iq-sequence",
+        "prop": "bell",
+        "title": "复读两声铃",
+        "winLine": "铃声本人同意复读",
+        "loseLine": "第一声是在清嗓子",
+        "params": {
+          "length": 2,
+          "reveal": 0.34,
+          "reverse": false
+        }
+      },
+      {
+        "id": "iq-04",
+        "type": "iq-compare",
+        "prop": "ticket",
+        "title": "认回旧工牌",
+        "winLine": "过了门，忘了去哪",
+        "loseLine": "记成了昨晚的工牌",
+        "params": {
+          "length": 2,
+          "reveal": 0.32,
+          "reverse": false
+        }
+      },
+      {
+        "id": "iq-05",
+        "type": "iq-position",
+        "prop": "key",
+        "title": "记钥匙的柜",
+        "winLine": "钥匙本人没有动",
+        "loseLine": "柜子换了个楼层",
+        "params": {
+          "size": 4,
+          "reveal": 0.3
+        }
+      },
+      {
+        "id": "iq-06",
+        "type": "iq-copy",
+        "prop": "ghost",
+        "title": "倒抄影子格",
+        "winLine": "背面抄到了正面",
+        "loseLine": "影子以为被复印了",
+        "params": {
+          "size": 3,
+          "reveal": 0.32,
+          "reverse": true,
+          "twoFlips": true
+        }
+      },
+      {
+        "id": "iq-07",
+        "type": "iq-sequence",
+        "prop": "drum",
+        "title": "倒放两下鼓",
+        "winLine": "鼓手开始倒着走",
+        "loseLine": "倒放听见要加班",
+        "params": {
+          "length": 2,
+          "reveal": 0.3,
+          "reverse": true
+        }
+      },
+      {
+        "id": "iq-08",
+        "type": "iq-compare",
+        "prop": "book",
+        "title": "辨原版周报",
+        "winLine": "改动只有文件名",
+        "loseLine": "原件叫最终最终版",
+        "params": {
+          "length": 2,
+          "reveal": 0.29,
+          "reverse": false
+        }
+      },
+      {
+        "id": "iq-09",
+        "type": "iq-position",
+        "prop": "shell",
+        "title": "逆找跑路贝壳",
+        "winLine": "今日潮汐排班表",
+        "loseLine": "海边没有固定工位",
+        "params": {
+          "size": 4,
+          "reveal": 0.28,
+          "backward": true
+        }
+      },
+      {
+        "id": "iq-10",
+        "type": "iq-copy",
+        "prop": "cup",
+        "title": "记四片茶叶",
+        "winLine": "四片都准时落杯",
+        "loseLine": "有一片请假浮着",
+        "params": {
+          "size": 4,
+          "reveal": 0.3,
+          "reverse": false,
+          "twoFlips": true
+        }
+      },
+      {
+        "id": "iq-11",
+        "type": "iq-sequence",
+        "prop": "robot",
+        "title": "让机器人背三句",
+        "winLine": "机器人背会了人话",
+        "loseLine": "它只记得请静音",
+        "params": {
+          "length": 3,
+          "reveal": 0.29,
+          "reverse": false
+        }
+      },
+      {
+        "id": "iq-12",
+        "type": "iq-compare",
+        "prop": "ticket",
+        "title": "辨反序邮票",
+        "winLine": "邮票顺利倒着送达",
+        "loseLine": "地址寄回了地址",
+        "params": {
+          "length": 3,
+          "reveal": 0.29,
+          "reverse": true
+        }
+      },
+      {
+        "id": "iq-13",
+        "type": "iq-position",
+        "prop": "gift",
+        "title": "记空礼盒哪格",
+        "winLine": "空盒也能寄到付",
+        "loseLine": "有内容的那个退了",
+        "params": {
+          "size": 4,
+          "reveal": 0.25
+        }
+      },
+      {
+        "id": "iq-14",
+        "type": "iq-copy",
+        "prop": "disk",
+        "title": "翻写倒放软盘",
+        "winLine": "旧数据照样加班",
+        "loseLine": "周报写到了背面",
+        "params": {
+          "size": 4,
+          "reveal": 0.29,
+          "reverse": true,
+          "twoFlips": true
+        }
+      },
+      {
+        "id": "iq-15",
+        "type": "iq-sequence",
+        "prop": "cat",
+        "title": "倒唱三声喵",
+        "winLine": "猫检查了你的音高",
+        "loseLine": "被猫判成了乌鸦",
+        "params": {
+          "length": 3,
+          "reveal": 0.27,
+          "reverse": true
+        }
+      },
+      {
+        "id": "iq-16",
+        "type": "iq-compare",
+        "prop": "car",
+        "title": "辨倒档司机",
+        "winLine": "车退进了对的工位",
+        "loseLine": "司机坐错了自己车",
+        "params": {
+          "length": 3,
+          "reveal": 0.26,
+          "reverse": true
+        }
+      },
+      {
+        "id": "iq-17",
+        "type": "iq-position",
+        "prop": "umbrella",
+        "title": "找回倒挂雨伞",
+        "winLine": "它只是反着晾干",
+        "loseLine": "连伞架都记错门",
+        "params": {
+          "size": 4,
+          "reveal": 0.23,
+          "backward": true
+        }
+      },
+      {
+        "id": "iq-18",
+        "type": "iq-copy",
+        "prop": "bill",
+        "title": "倒抄停电账单",
+        "winLine": "电费也该被倒背",
+        "loseLine": "请把账单重新通电",
+        "params": {
+          "size": 4,
+          "reveal": 0.26,
+          "reverse": true,
+          "twoFlips": true
+        }
+      },
+      {
+        "id": "iq-19",
+        "type": "iq-sequence",
+        "prop": "bell",
+        "title": "答对三声门铃",
+        "winLine": "三位访客共用一个铃",
+        "loseLine": "审计已经自己进来了",
+        "params": {
+          "length": 3,
+          "reveal": 0.25,
+          "reverse": false
+        }
+      },
+      {
+        "id": "iq-20",
+        "type": "iq-compare",
+        "prop": "star",
+        "title": "核对倒序星图",
+        "winLine": "星星只是排队倒了",
+        "loseLine": "宇宙拒绝重做截图",
+        "params": {
+          "length": 3,
+          "reveal": 0.25,
+          "reverse": true
+        }
+      },
+      {
+        "id": "iq-21",
+        "type": "iq-position",
+        "prop": "cat",
+        "title": "逆找午睡的猫",
+        "winLine": "找到猫，忘了午睡",
+        "loseLine": "另一格睡的是客户",
+        "params": {
+          "size": 4,
+          "reveal": 0.21,
+          "backward": true
+        }
+      },
+      {
+        "id": "iq-22",
+        "type": "iq-copy",
+        "prop": "chip",
+        "title": "复写双面电芯",
+        "winLine": "电芯记住了充电顺序",
+        "loseLine": "充反了还得写检讨",
+        "params": {
+          "size": 4,
+          "reveal": 0.24,
+          "reverse": true,
+          "twoFlips": true
+        }
+      },
+      {
+        "id": "iq-23",
+        "type": "iq-sequence",
+        "prop": "key",
+        "title": "倒点三次暗号",
+        "winLine": "门锁承认记性不好",
+        "loseLine": "暗号转成了验证码",
+        "params": {
+          "length": 3,
+          "reveal": 0.23,
+          "reverse": true
+        }
+      },
+      {
+        "id": "iq-24",
+        "type": "iq-compare",
+        "prop": "ring",
+        "title": "辨反向审批环",
+        "winLine": "最后一圈真的结束",
+        "loseLine": "请倒回到上一圈",
+        "params": {
+          "length": 3,
+          "reveal": 0.23,
+          "reverse": true
+        }
+      }
+    ],
+    "sprintOnly": [],
+    "boss": {
+      "id": "boss-iq",
+      "title": "面试倒着答",
+      "prop": "book",
+      "winLine": "答卷录用了考官",
+      "loseLine": "面试官忘了答案",
+      "stages": [
+        {
+          "prop": "book",
+          "type": "iq-position",
+          "params": {
+            "size": 4,
+            "reveal": 0.31,
+            "backward": true
+          }
+        },
+        {
+          "prop": "bell",
+          "type": "iq-sequence",
+          "params": {
+            "length": 2,
+            "reveal": 0.3,
+            "reverse": true
+          }
+        },
+        {
+          "prop": "robot",
+          "type": "iq-compare",
+          "params": {
+            "length": 3,
+            "reveal": 0.28,
+            "reverse": true
+          }
+        }
+      ]
+    }
+  }
+}

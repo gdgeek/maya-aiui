@@ -1,34 +1,26 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
-import { chapters } from '../pages/index/catalog.js';
-import { freshCampaign, getChapter, getChapterOrder } from '../pages/index/campaign-state.js';
+import { campaignStages } from '../pages/index/catalog.js';
+import { encodeCampaignProgress, campaignMutationPrefix } from '../pages/index/campaign-state.js';
 import { freshScore, scoreWin } from '../pages/index/score-run.js';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const clone = value => structuredClone(value);
 const origin = 'https://campaign-flow.example.test';
-const cacheKey = `maya-campaign-v1:${origin}:campaign-flow-user`;
+const cacheKey = 'maya-campaign-19-v1:' + origin + ':campaign-flow-user';
 const session = () => ({ accessToken: 'campaign-flow-test-token', deviceBound: true,
   agentDeviceId: 'cid_campaign-flow-test', user: { id: 'campaign-flow-user', nickname: '战役测试', phoneVerified: true } });
-const introSeed = Array.from({ length: 100 }, (_, seed) => seed)
-  .find(seed => getChapter(chapters, freshCampaign(seed)).id === 'intro');
 
-function checkpoint({ chapter = 0, offset = 0, lives = 4, loop = 1 } = {}) {
-  const run = { ...freshCampaign(introSeed), chapter, offset, lives, loop };
-  const order = getChapterOrder(chapters, run);
+function checkpoint({ offset = 0, lives = 4 } = {}) {
   let scoring = freshScore();
-  for (let index = 0; index < chapter; index++) {
-    for (const _game of order[index].games) scoring = scoreWin(scoring).state;
-    scoring = scoreWin(scoring, { boss: true }).state;
-  }
   for (let index = 0; index < offset; index++) scoring = scoreWin(scoring).state;
-  return { version: 1, ...run, score: scoring.points, scoreRule: 'cleared-boss-v1', scoring };
+  return { seed: 20261209, offset, lives, score: scoring.points, scoring };
 }
 
-function cloud(initial = checkpoint()) {
+function cloud(initial = null, initialMutationId = initial ? campaignMutationPrefix + '0'.repeat(16) : null) {
   let state = clone(initial), revision = state ? 1 : 0;
-  let mutationId = state ? 'a'.repeat(32) : null;
+  let mutationId = initialMutationId;
   const calls = [], accepted = [];
   let failPut = false, loseReply = false;
   const response = () => ({ gameId: 'leqi-manufacturing', revision, state: clone(state), mutationId,
@@ -48,6 +40,7 @@ function cloud(initial = checkpoint()) {
       if (body.mutationId === mutationId && JSON.stringify(body.state) === JSON.stringify(state)) return response();
       if (body.revision !== revision) throw Object.assign(new Error('test revision conflict'), { status: 409, code: 'CAMPAIGN_CONFLICT' });
       assert.match(body.mutationId, /^[0-9a-f]{32}$/);
+      assert.ok(body.mutationId.startsWith(campaignMutationPrefix), 'new campaign writes identify the finite route');
       state = clone(body.state);
       revision++;
       mutationId = body.mutationId;
@@ -58,7 +51,7 @@ function cloud(initial = checkpoint()) {
   };
 }
 
-async function loadGame({ server = cloud(), entries = new Map() } = {}) {
+async function loadGame({ server = cloud(), entries = new Map(), campaignRandomSource } = {}) {
   const file = new URL('../pages/index/index.ink', import.meta.url);
   const script = (await readFile(file, 'utf8')).match(/<script setup>([\s\S]*?)<\/script>/)[1];
   const names = [], values = [];
@@ -71,7 +64,8 @@ async function loadGame({ server = cloud(), entries = new Map() } = {}) {
   const scores = {
     reset() {},
     active() { assert.fail('campaign must not inspect ranked scoring'); },
-    begin() { assert.fail('campaign must not allocate a ranked run'); },
+    preload() { assert.fail('campaign itself must not prepare a ranked run'); },
+    beginPrepared() { assert.fail('campaign must not activate a ranked run'); },
     finish() { assert.fail('campaign must not submit ranked scoring'); },
   };
   for (const match of script.matchAll(/import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"];?/g)) {
@@ -79,6 +73,9 @@ async function loadGame({ server = cloud(), entries = new Map() } = {}) {
     for (const name of match[1].split(',').map(value => value.trim())) {
       const overrides = { gameClient: client, createMusicPlayer: () => music, createAnnouncer: () => announcer,
         createScoreSession: () => scores, getAgentDeviceId: () => current?.agentDeviceId };
+      if (name === 'randomRoundSeed' && campaignRandomSource) {
+        overrides[name] = () => module[name](campaignRandomSource);
+      }
       names.push(name);
       values.push(overrides[name] ?? module[name]);
     }
@@ -109,28 +106,15 @@ async function loadGame({ server = cloud(), entries = new Map() } = {}) {
     updateAt(page.phaseAt + page.resultDuration);
   }
   async function start() {
+    page.campaignPreload = await page.campaigns.preload();
     page.showHome(time);
-    await page.startCampaign(time);
+    const reads = server.calls.filter(call => call.method === 'GET').length;
+    const entered = page.startCampaign(time);
+    assert.equal(page.data.networkTitle, '', 'selecting a prepared campaign never shows a loading overlay');
+    await entered;
     assert.equal(page.mode, 'campaign');
+    assert.equal(server.calls.filter(call => call.method === 'GET').length, reads, 'entry uses the snapshot prepared on home');
     clearStories();
-    await flush();
-  }
-  async function winMoon() {
-    playing();
-    assert.equal(page.game.id, 'moon');
-    time = page.phaseAt + page.roundState.center * page.duration;
-    page.playPress(time);
-    assert.equal(page.phase, 'result');
-    assert.equal(page.hit, true);
-    await flush();
-  }
-  async function winCalendar() {
-    playing();
-    assert.equal(page.game.id, 'monday');
-    time = page.phaseAt + page.duration * 0.6;
-    page.playPress(time);
-    assert.equal(page.phase, 'result');
-    assert.equal(page.hit, true);
     await flush();
   }
   async function completeRound(hit = true) {
@@ -142,27 +126,40 @@ async function loadGame({ server = cloud(), entries = new Map() } = {}) {
   }
   function continueRound() {
     endResult();
-    if (page.phase === 'checkpoint') page.playPress(time);
+    if (['checkpoint', 'defeat'].includes(page.phase)) page.playPress(time);
     clearStories();
   }
-  async function completeMicrogames(count) {
+  async function completeStages(count) {
     for (let index = 0; index < count; index++) {
-      assert.equal(page.isBoss, false);
+      assert.equal(page.isBoss, false, 'the finite campaign has no boss rounds');
       await completeRound();
       continueRound();
     }
   }
-  async function reachBoss() {
-    const count = page.chapter.games.length;
-    await completeMicrogames(count);
-    assert.equal(page.isBoss, true);
-    assert.equal(page.game, page.chapter.boss);
-    return count;
-  }
-  return { page, server, entries, start, playing, endResult, updateAt, winMoon, winCalendar,
-    completeRound, continueRound, completeMicrogames, reachBoss,
+  return { page, server, entries, start, playing, endResult, updateAt,
+    completeRound, continueRound, completeStages,
     now: () => time, setTime(value) { time = value; }, revokeIdentity() { current = null; } };
 }
+
+test('a new account starts the fixed route without writing until its first successful stage', async () => {
+  const game = await loadGame();
+  const { page, server } = game;
+  await game.start();
+  assert.equal(campaignStages.length, 19);
+  assert.equal(page.game.id, campaignStages[0].game.id);
+  assert.equal(page.checkpoint.offset, 0);
+  assert.equal(page.isBoss, false);
+  assert.equal(server.accepted.length, 0);
+  assert.equal(server.calls.filter(call => call.method === 'PUT').length, 0);
+  await game.completeRound();
+  assert.equal(page.phase, 'result');
+  assert.equal(page.checkpoint.offset, 1);
+  assert.equal(page.scoring.points, 1);
+  assert.equal(page.scoring.bossCleared, 0);
+  assert.equal(server.accepted.length, 1);
+  assert.deepEqual(server.response().state, encodeCampaignProgress(page.checkpoint));
+  page.onUnload();
+});
 
 test('revocation while saving returns to the scan home and preserves the former owner pending progress', async () => {
   const server = cloud();
@@ -178,193 +175,111 @@ test('revocation while saving returns to the scan home and preserves the former 
   game = await loadGame({ server });
   await game.start();
   revoked = true;
-  await game.winMoon();
+  await game.completeRound();
   assert.equal(game.page.phase, 'ready');
   assert.equal(game.page.data.showChoices, true);
   assert.equal(game.page.data.secondaryLabel, '扫码绑定微信');
   assert.equal(game.page.campaignOwner, null);
   assert.match(game.page.data.prompt, /绑定|验证/);
-  assert.equal(JSON.parse(game.entries.get(cacheKey)).pending.state.offset, 1);
-  assert.equal(server.response().state.offset, 0, 'revoked writes never update the cloud');
+  const pending = JSON.parse(game.entries.get(cacheKey)).pending;
+  assert.ok(pending);
+  assert.equal(pending.revision, 0);
+  assert.equal(server.response().state, null, 'revoked writes never update the cloud');
+  game.page.onUnload();
 });
 
-test('returning home during a result keeps the farthest record but restarts that chapter from its first game', async () => {
+test('all nineteen stages play in fixed order and the final result ends at to be continue', async () => {
+  const game = await loadGame();
+  const { page, server, entries } = game;
+  await game.start();
+  const seen = [];
+  for (let offset = 0; offset < campaignStages.length; offset++) {
+    assert.equal(page.game.id, campaignStages[offset].game.id);
+    assert.equal(page.isBoss, false);
+    assert.equal(page.checkpoint.offset, offset);
+    seen.push(page.game.id);
+    await game.completeRound();
+    assert.equal(page.checkpoint.offset, offset + 1, 'success persists before its result ends');
+    assert.equal(page.scoring.bossCleared, 0);
+    assert.equal(server.accepted.length, offset + 1);
+    game.continueRound();
+  }
+  assert.deepEqual(seen, campaignStages.map(stage => stage.game.id));
+  assert.equal(page.phase, 'campaignClear');
+  assert.equal(page.data.title, 'to be continue～');
+  assert.equal(page.checkpoint.offset, 19);
+  assert.equal(page.scoring.points, 19);
+  const saved = clone(server.response());
+  page.playPress(game.now());
+  await flush();
+  assert.equal(page.phase, 'ready');
+  await game.start();
+  assert.equal(page.phase, 'campaignClear');
+  assert.equal(page.data.title, 'to be continue～');
+  assert.equal(page.checkpoint.offset, 19);
+  assert.deepEqual(server.response(), saved, 'reentry neither loops nor rewrites completed progress');
+  page.onUnload();
+  const reopened = await loadGame({ server, entries });
+  await reopened.start();
+  assert.equal(reopened.page.phase, 'campaignClear');
+  assert.equal(reopened.page.data.title, 'to be continue～');
+  assert.equal(server.accepted.length, 19);
+  reopened.page.onUnload();
+});
+
+test('returning home during a result resumes the next stage without replaying or double saving success', async () => {
   const game = await loadGame();
   const { page, server } = game;
   await game.start();
-  await game.winMoon();
-  assert.equal(page.checkpoint.offset, 1);
-  assert.equal(page.checkpoint.scoring.attempted, 1);
-  assert.equal(server.response().state.offset, 1);
-  assert.equal(server.accepted.length, 1);
+  await game.completeRound();
+  const saved = clone(server.response());
   page.showHelp(game.now() + 10);
   page.returnToStart();
   await flush();
   assert.equal(page.phase, 'ready');
   await game.start();
-  assert.equal(page.run.offset, 0);
-  assert.equal(page.game.id, 'moon');
-  assert.equal(page.lives, 4);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.equal(page.campaignRecord.offset, 1);
-  assert.equal(page.campaignRecord.scoring.attempted, 1);
-  assert.equal(server.accepted.length, 1, 'restarting does not overwrite the farthest record');
-  await game.winMoon();
-  assert.equal(server.accepted.length, 1, 'reaching the same record again does not rewrite it');
-  game.continueRound();
-  await game.winCalendar();
+  assert.equal(page.game.id, campaignStages[1].game.id);
+  assert.equal(page.checkpoint.offset, 1);
+  assert.equal(page.scoring.points, 1);
+  assert.deepEqual(server.response(), saved);
+  await game.completeRound();
+  assert.equal(page.checkpoint.offset, 2);
   assert.equal(server.accepted.length, 2);
-  assert.equal(server.response().state.offset, 2);
   page.onUnload();
 });
 
-test('replaying below a saved high point cannot lower it and only a strictly farther result writes to the cloud', async () => {
-  const initial = checkpoint({ offset: 8, lives: 2 });
-  const game = await loadGame({ server: cloud(initial) });
-  const { page, server } = game;
+test('failure never skips a stage and exhausting four lives rearms the same stage', async () => {
+  const initial = checkpoint({ offset: 5 });
+  const server = cloud(encodeCampaignProgress(initial));
+  const game = await loadGame({ server });
+  const { page } = game;
   await game.start();
-  assert.equal(page.run.offset, 0);
-  assert.equal(page.lives, 4);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.deepEqual(page.campaignRecord, initial);
-  await game.completeMicrogames(7);
-  assert.equal(page.checkpoint.offset, 7);
-  assert.equal(page.campaignRecord.offset, 8);
-  assert.equal(server.accepted.length, 0);
-  await game.completeMicrogames(1);
-  assert.equal(page.checkpoint.offset, 8);
-  assert.deepEqual(page.campaignRecord, initial, 'equal progress preserves the original score and lives snapshot');
-  assert.equal(server.accepted.length, 0);
-  await game.completeRound();
-  assert.equal(page.checkpoint.offset, 9);
-  assert.equal(page.campaignRecord.offset, 9);
-  assert.equal(server.response().state.offset, 9);
-  assert.equal(server.accepted.length, 1);
-  assert.equal(server.response().state.scoring.attempted, 9, 'the new attempt does not inherit or duplicate prior scoring');
-  page.onUnload();
-});
-
-test('ordinary failures advance within an attempt, then life exhaustion restarts the chapter without lowering the high point', async () => {
-  const game = await loadGame();
-  const { page, server } = game;
-  await game.start();
-  for (let index = 0; index < 4; index++) {
-    game.playing();
-    game.updateAt(page.phaseAt + page.duration);
-    assert.equal(page.phase, 'result');
-    assert.equal(page.hit, false);
-    if (index < 3) assert.equal(page.checkpoint.offset, index + 1);
-    await flush();
-    game.endResult();
+  assert.equal(page.game.id, campaignStages[5].game.id);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await game.completeRound(false);
+    assert.equal(page.checkpoint.offset, 5);
+    assert.equal(page.scoring.points, 5);
+    assert.equal(page.lives, 3 - attempt);
+    game.continueRound();
+    assert.equal(page.game.id, campaignStages[5].game.id);
+    assert.equal(page.checkpoint.offset, 5);
+    assert.equal(page.isBoss, false);
   }
-  assert.equal(page.phase, 'defeat');
-  assert.equal(server.response().state.offset, 3);
-  assert.equal(server.accepted.length, 3, 'the exhausted attempt does not replace equal or farther history');
-  page.playPress(game.now());
-  assert.equal(page.phase, 'cue');
-  assert.equal(page.game.id, page.chapter.games[0].id);
-  assert.equal(page.run.offset, 0);
   assert.equal(page.lives, 4);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.equal(page.campaignRecord.offset, 3);
-  assert.equal(server.response().state.offset, 3);
-  await game.completeMicrogames(3);
-  assert.equal(server.accepted.length, 3);
+  assert.equal(server.accepted.length, 0, 'failed attempts do not manufacture cloud progression');
   await game.completeRound();
-  assert.equal(server.response().state.offset, 4);
-  assert.equal(server.accepted.length, 4);
+  assert.equal(page.checkpoint.offset, 6);
+  assert.equal(server.accepted.length, 1);
+  assert.deepEqual(server.response().state, encodeCampaignProgress(page.checkpoint));
   page.onUnload();
 });
 
-test('a failed boss restarts its chapter from the first microgame and keeps the historical boss position', async () => {
-  const initial = checkpoint({ offset: 12, lives: 2 });
-  const game = await loadGame({ server: cloud(initial) });
-  const { page, server } = game;
-  await game.start();
-  assert.equal(page.run.offset, 0);
-  await game.reachBoss();
-  assert.equal(server.accepted.length, 0, 'replaying toward the already-recorded boss is not new progress');
-  await game.completeRound(false);
-  game.endResult();
-  assert.equal(page.phase, 'bossFailed');
-  page.playPress(game.now());
-  assert.equal(page.phase, 'cue');
-  assert.equal(page.game.id, getChapter(chapters, initial).games[0].id);
-  assert.equal(page.run.offset, 0);
-  assert.equal(page.run.seed, initial.seed);
-  assert.equal(page.run.loop, initial.loop);
-  assert.equal(page.run.chapter, initial.chapter);
-  assert.equal(page.lives, 4);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.deepEqual(page.campaignRecord, initial);
-  assert.equal(server.response().state.offset, 12);
-  assert.equal(server.accepted.length, 0);
-  page.onUnload();
-});
-
-test('boss completion advances once before its result animation and does not advance again at chapter boundaries', async () => {
-  const initial = checkpoint({ offset: 6, lives: 2 });
-  const game = await loadGame({ server: cloud(initial) });
-  const { page, server } = game;
-  await game.start();
-  const normals = await game.reachBoss();
-  const writesBeforeBoss = server.accepted.length;
-  await game.completeRound();
-  assert.equal(page.checkpoint.chapter, 1);
-  assert.equal(page.checkpoint.offset, 0);
-  assert.equal(page.checkpoint.lives, 4);
-  assert.equal(page.checkpoint.score, normals + 3);
-  const saved = clone(page.checkpoint);
-  game.endResult();
-  assert.equal(page.phase, 'celebrate');
-  game.updateAt(page.phaseAt + 1550);
-  assert.equal(page.phase, 'chapterClear');
-  page.playPress(game.now());
-  game.playing();
-  assert.deepEqual(page.checkpoint, saved);
-  assert.equal(page.run.chapter, 1);
-  assert.equal(page.scoring.points, normals + 3);
-  assert.equal(server.accepted.length, writesBeforeBoss + 1);
-  assert.equal(server.response().state.chapter, 1);
-  page.onUnload();
-});
-
-test('the ninth boss persists the next tour with fresh counters before celebrating, without double progression', async () => {
-  const initial = checkpoint({ chapter: chapters.length - 1, offset: 10, lives: 1 });
-  const game = await loadGame({ server: cloud(initial) });
-  const { page, server } = game;
-  await game.start();
-  assert.equal(page.run.chapter, chapters.length - 1);
-  assert.equal(page.run.offset, 0);
-  await game.reachBoss();
-  const writesBeforeBoss = server.accepted.length;
-  await game.completeRound();
-  assert.equal(page.checkpoint.loop, 2);
-  assert.equal(page.checkpoint.chapter, 0);
-  assert.equal(page.checkpoint.offset, 0);
-  assert.equal(page.checkpoint.lives, 4);
-  assert.equal(page.checkpoint.score, 0);
-  assert.deepEqual(page.checkpoint.scoring, freshScore());
-  game.endResult();
-  game.updateAt(page.phaseAt + 1550);
-  assert.equal(page.phase, 'campaignClear');
-  page.playPress(game.now());
-  game.playing();
-  assert.equal(page.run.loop, 2);
-  assert.equal(page.run.chapter, 0);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.equal(server.response().state.loop, 2);
-  assert.equal(server.response().state.score, 0);
-  assert.equal(server.accepted.length, writesBeforeBoss + 1);
-  page.onUnload();
-});
-
-test('six-round checkpoints and help continue the same attempt, background pauses it, and reopening restarts its chapter', async () => {
+test('help and background preserve the current stage and reopening resumes the saved stage', async () => {
   const game = await loadGame();
   const { page, server, entries } = game;
   await game.start();
-  await game.completeMicrogames(6);
-  assert.equal(page.run.offset, 6, 'the normal checkpoint continues beyond the first group');
+  await game.completeStages(6);
+  assert.equal(page.checkpoint.offset, 6);
   game.playing();
   const round = page.roundState;
   const started = page.phaseAt;
@@ -390,124 +305,205 @@ test('six-round checkpoints and help continue the same attempt, background pause
   page.onUnload();
   const reopened = await loadGame({ server, entries });
   await reopened.start();
-  assert.equal(reopened.page.game.id, 'moon');
-  assert.equal(reopened.page.run.offset, 0);
-  assert.equal(reopened.page.lives, 4);
-  assert.deepEqual(reopened.page.scoring, freshScore());
-  assert.equal(reopened.page.campaignRecord.offset, 6);
+  assert.equal(reopened.page.game.id, campaignStages[6].game.id);
+  assert.equal(reopened.page.checkpoint.offset, 6);
+  assert.equal(reopened.page.scoring.points, 6);
   assert.equal(server.accepted.length, 6);
   reopened.page.onUnload();
 });
 
-test('failed cloud saves expose pending status, queue exact mutations and later rounds, then recover on restart', async () => {
+test('campaign attempts reroll on retry, reentry and reopening while help and background preserve the active layout', async () => {
+  const server = cloud(encodeCampaignProgress(checkpoint()));
+  const entries = new Map();
+  let entropy = 0.05;
+  let sourceCalls = 0;
+  const campaignRandomSource = () => { sourceCalls++; return entropy; };
+  const game = await loadGame({ server, entries, campaignRandomSource });
+  const { page } = game;
+  await game.start();
+  game.playing();
+  const original = page.roundState;
+  const initialLayout = clone(original);
+  assert.equal(typeof original.center, 'number', 'the opening stage exposes its actual randomized target');
+  assert.ok(Number.isInteger(original.roundSeed) && original.roundSeed >= 0 && original.roundSeed <= 0xffffffff,
+    'the attempt stores one unsigned integer seed');
+  assert.equal(sourceCalls, 1, 'preparing one campaign attempt uses one system random number');
+  const callsBeforePause = sourceCalls;
+  const firstStarted = page.phaseAt;
+  entropy = 0.95;
+  game.setTime(firstStarted + 100);
+  page.showHelp(game.now());
+  page.resumeFromHelp(game.now() + 1000);
+  assert.equal(page.roundState, original);
+  assert.deepEqual(page.roundState, initialLayout, 'help resumes the same concrete layout');
+  const resumedAt = page.phaseAt;
+  game.setTime(resumedAt + 100);
+  page.onHide();
+  game.setTime(resumedAt + 5100);
+  page.onShow();
+  assert.equal(page.roundState, original);
+  assert.deepEqual(page.roundState, initialLayout, 'background suspension does not regenerate the attempt');
+  assert.equal(sourceCalls, callsBeforePause, 'pausing never consumes fresh round entropy');
+
+  entropy = 0.25;
+  page.finishRound(false, game.now() + 100);
+  await flush();
+  game.continueRound();
+  const retried = page.roundState;
+  assert.equal(page.game.id, campaignStages[0].game.id);
+  assert.equal(page.checkpoint.offset, 0);
+  assert.notEqual(retried.center, initialLayout.center, 'retry changes the visible target at the same stage');
+  assert.ok(Number.isInteger(retried.roundSeed));
+  assert.notEqual(retried.roundSeed, initialLayout.roundSeed);
+  assert.equal(sourceCalls, 2, 'retry consumes exactly one new system random number');
+
+  entropy = 0.55;
+  page.showHelp(game.now() + 10);
+  page.returnToStart();
+  await game.start();
+  const reentered = page.roundState;
+  assert.equal(page.game.id, campaignStages[0].game.id);
+  assert.equal(page.checkpoint.offset, 0);
+  assert.notEqual(reentered.center, retried.center, 'reentry cannot reuse the previous attempt layout');
+  assert.ok(Number.isInteger(reentered.roundSeed));
+  assert.notEqual(reentered.roundSeed, retried.roundSeed);
+  assert.equal(sourceCalls, 3, 'reentry consumes exactly one new system random number');
+  assert.equal(server.accepted.length, 0, 'rerolling a failed stage does not change saved progress');
+  page.onUnload();
+
+  entropy = 0.85;
+  const reopened = await loadGame({ server, entries, campaignRandomSource });
+  await reopened.start();
+  assert.equal(reopened.page.game.id, campaignStages[0].game.id);
+  assert.equal(reopened.page.checkpoint.offset, 0);
+  assert.notEqual(reopened.page.roundState.center, reentered.center, 'a new process receives a fresh target at the same saved stage');
+  assert.ok(Number.isInteger(reopened.page.roundState.roundSeed));
+  assert.notEqual(reopened.page.roundState.roundSeed, reentered.roundSeed);
+  assert.equal(sourceCalls, 4, 'reopening consumes exactly one new system random number');
+  assert.equal(server.accepted.length, 0);
+  reopened.page.onUnload();
+});
+
+test('failed cloud saves retain exact pending mutations and queue later successes until restart recovery', async () => {
   const game = await loadGame();
   const { page, server, entries } = game;
   await game.start();
   server.failWrites(true);
-  await game.winMoon();
+  await game.completeRound();
   assert.equal(page.checkpoint.offset, 1);
   assert.match(page.data.right, /待同步/);
   let cached = JSON.parse(entries.get(cacheKey));
   const pending = clone(cached.pending);
-  assert.equal(pending.state.offset, 1);
-  assert.equal(pending.revision, 1);
-  game.endResult();
-  await game.winCalendar();
+  assert.equal(pending.revision, 0);
+  game.continueRound();
+  await game.completeRound();
   cached = JSON.parse(entries.get(cacheKey));
-  assert.deepEqual(cached.pending, pending, 'the uncertain first mutation retains its original identity and body');
-  assert.equal(cached.desired.offset, 2, 'later progress waits behind the uncertain write');
+  assert.deepEqual(cached.pending, pending, 'uncertain first mutation keeps its original identity and body');
+  assert.ok(cached.desired, 'later successes queue behind the uncertain mutation');
   assert.match(page.data.right, /待同步/);
-  page.showHelp(game.now() + 10);
-  page.returnToStart();
-  await game.start();
-  assert.equal(page.run.offset, 0);
-  assert.equal(page.campaignRecord.offset, 2, 'offline restart uses the highest pending position as its record');
-  assert.deepEqual(page.scoring, freshScore());
-  await game.winMoon();
+  page.onUnload();
+  const offline = await loadGame({ server, entries });
+  await offline.start();
+  assert.equal(offline.page.checkpoint.offset, 2);
+  assert.equal(offline.page.game.id, campaignStages[2].game.id);
+  assert.equal(offline.page.scoring.points, 2);
   cached = JSON.parse(entries.get(cacheKey));
   assert.deepEqual(cached.pending, pending);
-  assert.equal(cached.desired.offset, 2, 'replaying an earlier round cannot replace queued farther progress');
-  page.onUnload();
+  offline.page.onUnload();
   server.failWrites(false);
   const recovered = await loadGame({ server, entries });
   await recovered.start();
-  assert.equal(recovered.page.run.offset, 0);
-  assert.equal(recovered.page.campaignRecord.offset, 2);
-  assert.deepEqual(recovered.page.scoring, freshScore());
-  assert.equal(server.response().revision, 3);
+  assert.equal(recovered.page.checkpoint.offset, 2);
+  assert.equal(recovered.page.game.id, campaignStages[2].game.id);
+  assert.equal(recovered.page.scoring.points, 2);
+  assert.equal(server.response().revision, 2);
   assert.equal(server.accepted.length, 2);
   assert.deepEqual(server.accepted[0], pending);
-  assert.equal(server.accepted[1].revision, 2);
+  assert.equal(server.accepted[1].revision, 1);
   cached = JSON.parse(entries.get(cacheKey));
   assert.equal(cached.pending, null);
   assert.equal(cached.desired, null);
-  assert.equal(cached.state.offset, 2);
   recovered.page.onUnload();
 });
 
-test('a lost save reply is retried exactly on reopening and cannot advance progress twice', async () => {
+test('a lost successful save reply is reconciled during preload without a duplicate write on reopening', async () => {
   const game = await loadGame();
   const { page, server, entries } = game;
   await game.start();
   server.loseNextReply();
-  await game.winMoon();
-  assert.equal(server.response().state.offset, 1);
+  await game.completeRound();
   assert.match(page.data.right, /待同步/);
   const pending = clone(JSON.parse(entries.get(cacheKey)).pending);
+  assert.deepEqual(server.response().state, pending.state);
   page.onUnload();
   const reopened = await loadGame({ server, entries });
   await reopened.start();
   const writes = server.calls.filter(call => call.method === 'PUT');
-  assert.equal(writes.length, 2);
+  assert.equal(writes.length, 1);
   assert.deepEqual(writes[0].body, pending);
-  assert.deepEqual(writes[1].body, pending);
+  assert.equal(JSON.parse(entries.get(cacheKey)).pending, null);
   assert.equal(server.accepted.length, 1);
-  assert.equal(server.response().revision, 2);
-  assert.equal(reopened.page.run.offset, 0);
-  assert.equal(reopened.page.campaignRecord.offset, 1);
-  assert.deepEqual(reopened.page.scoring, freshScore());
-  await reopened.winMoon();
-  assert.equal(server.accepted.length, 1, 'replaying the acknowledged high point is not a new mutation');
+  assert.equal(server.response().revision, 1);
+  assert.equal(reopened.page.checkpoint.offset, 1);
+  assert.equal(reopened.page.game.id, campaignStages[1].game.id);
+  assert.equal(reopened.page.scoring.points, 1);
   reopened.page.onUnload();
 });
 
-test('a same-account device with empty local storage gets the farthest cloud chapter and starts that chapter afresh', async () => {
-  const initial = checkpoint({ loop: 2, chapter: 4, offset: 9, lives: 1 });
-  const server = cloud(initial);
+test('a same-account device with empty storage resumes recognized cloud progress at the current stage', async () => {
+  const initial = checkpoint({ offset: 9, lives: 2 });
+  const server = cloud(encodeCampaignProgress(initial));
   const newDevice = await loadGame({ server, entries: new Map() });
   await newDevice.start();
   const { page } = newDevice;
-  assert.equal(page.run.seed, initial.seed);
-  assert.equal(page.run.loop, initial.loop);
-  assert.equal(page.run.chapter, initial.chapter);
-  assert.equal(page.run.offset, 0);
-  assert.equal(page.game.id, getChapter(chapters, initial).games[0].id);
-  assert.equal(page.lives, 4);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.deepEqual(page.campaignRecord, initial);
+  assert.equal(page.checkpoint.seed, initial.seed);
+  assert.equal(page.checkpoint.offset, 9);
+  assert.equal(page.game.id, campaignStages[9].game.id);
+  assert.equal(page.scoring.points, initial.score);
   assert.equal(server.calls.filter(call => call.method === 'GET').length, 1);
   assert.equal(server.accepted.length, 0);
   page.onUnload();
 });
 
-test('leaving during a successful boss result restarts the newly unlocked chapter rather than the completed one', async () => {
-  const game = await loadGame();
-  const { page, server } = game;
+test('legacy chapter progress starts the new route at stage one without overwriting history until success', async () => {
+  const scoring = checkpoint({ offset: 9 }).scoring;
+  const legacy = { version: 1, seed: 42, loop: 3, chapter: 4, offset: 9, lives: 1,
+    score: scoring.points, scoreRule: 'cleared-boss-v1', scoring };
+  const server = cloud(legacy, 'a'.repeat(32));
+  const game = await loadGame({ server });
   await game.start();
-  await game.reachBoss();
-  const before = server.accepted.length;
+  assert.equal(game.page.checkpoint.offset, 0);
+  assert.equal(game.page.game.id, campaignStages[0].game.id);
+  assert.deepEqual(game.page.scoring, freshScore());
+  assert.deepEqual(server.response().state, legacy);
+  assert.equal(server.accepted.length, 0);
   await game.completeRound();
-  assert.equal(page.phase, 'result');
-  assert.equal(page.campaignRecord.chapter, 1);
-  assert.equal(server.accepted.length, before + 1);
-  page.showHelp(game.now() + 10);
-  page.returnToStart();
+  assert.equal(game.page.checkpoint.offset, 1);
+  assert.equal(server.accepted.length, 1);
+  assert.ok(server.response().mutationId.startsWith(campaignMutationPrefix));
+  assert.deepEqual(server.response().state, encodeCampaignProgress(game.page.checkpoint));
+  game.page.onUnload();
+});
+
+test('leaving during the nineteenth success result retains the ending on another device', async () => {
+  const initial = checkpoint({ offset: 18 });
+  const server = cloud(encodeCampaignProgress(initial));
+  const game = await loadGame({ server });
   await game.start();
-  assert.equal(page.run.chapter, 1);
-  assert.equal(page.run.offset, 0);
-  assert.equal(page.game.id, page.chapter.games[0].id);
-  assert.equal(page.lives, 4);
-  assert.deepEqual(page.scoring, freshScore());
-  assert.equal(server.accepted.length, before + 1, 'neither help nor restart processes the old boss twice');
-  page.onUnload();
+  assert.equal(game.page.game.id, campaignStages[18].game.id);
+  await game.completeRound();
+  assert.equal(game.page.phase, 'result');
+  assert.equal(game.page.checkpoint.offset, 19);
+  assert.equal(server.accepted.length, 1);
+  game.page.showHelp(game.now() + 10);
+  game.page.returnToStart();
+  await flush();
+  game.page.onUnload();
+  const otherDevice = await loadGame({ server, entries: new Map() });
+  await otherDevice.start();
+  assert.equal(otherDevice.page.phase, 'campaignClear');
+  assert.equal(otherDevice.page.data.title, 'to be continue～');
+  assert.equal(otherDevice.page.checkpoint.offset, 19);
+  assert.equal(server.accepted.length, 1, 'reentry cannot process terminal success twice');
+  otherDevice.page.onUnload();
 });

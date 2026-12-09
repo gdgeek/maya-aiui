@@ -58,7 +58,10 @@ async function loadIdentityGame({ height = 200, width = 448, verify = true, nick
   page.onLoad({});
   page.visible = true;
   page.context = context;
-  if (verify) await page.restoreDeviceSession();
+  if (verify) {
+    await page.restoreDeviceSession();
+    await page.scores.preload();
+  }
   page.showHome(0);
   return { page, client, server, viewport, requests };
 }
@@ -182,6 +185,29 @@ test('a cached nickname is not displayed before its bearer has been verified', a
   assert.equal(page.data.playerNickname, '');
   assert.equal(page.sprintUserId, null);
   assert.deepEqual(requests, [], 'a cached display name cannot start authenticated requests');
+  page.onUnload();
+});
+
+test('the offline HUD hides identity and keeps the visible WeChat binding action disabled', async () => {
+  const { page, requests } = await loadIdentityGame();
+  page.offline = true;
+  page.showHome(0);
+  const before = requests.length;
+  const assertBindingDisabled = () => {
+    assert.equal(page.data.playerNickname, '');
+    assert.equal(page.data.secondaryLabel, '绑定微信');
+    assert.equal(page.data.secondaryAction, 'bind-disabled');
+    assert.equal(page.data.secondaryDisabled, true);
+    assert.equal(page.data.accountAvailable, false);
+    page.pressSecondary();
+    assert.equal(requests.length, before);
+  };
+  assertBindingDisabled();
+  await page.startSprint(0);
+  assert.equal(page.phase, 'cue');
+  showCompletedResult(page);
+  assert.equal(page.phase, 'sprintResult');
+  assertBindingDisabled();
   page.onUnload();
 });
 

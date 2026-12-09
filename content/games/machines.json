@@ -1,0 +1,673 @@
+{
+  "sciFi": {
+    "focus": "切换",
+    "games": [
+      {
+        "id": "scifi-01",
+        "title": "倒换登舱许可",
+        "type": "polarity",
+        "prop": "ticket",
+        "params": {
+          "modes": 2,
+          "count": 2,
+          "repeats": false
+        },
+        "winLine": "火星今晚准时开门",
+        "loseLine": "门把自己放出去了"
+      },
+      {
+        "id": "scifi-02",
+        "title": "翻轨送回卫星",
+        "type": "reflection",
+        "prop": "moon",
+        "params": {
+          "modes": 2,
+          "count": 2,
+          "repeats": false
+        },
+        "winLine": "卫星知道哪边是家",
+        "loseLine": "漂去给云做邻居了"
+      },
+      {
+        "id": "scifi-03",
+        "title": "换气别关错阀",
+        "type": "polarity",
+        "prop": "bottle",
+        "params": {
+          "modes": 2,
+          "count": 2,
+          "repeats": true
+        },
+        "winLine": "太空终于不漏风",
+        "loseLine": "气瓶开始吹口哨"
+      },
+      {
+        "id": "scifi-04",
+        "title": "给月球充到线",
+        "type": "stabilizer",
+        "prop": "moon",
+        "params": {
+          "target": 0.54,
+          "width": 0.15,
+          "rate": 1.28,
+          "startsOn": false
+        },
+        "winLine": "月亮同意亮半盏",
+        "loseLine": "电费扣了一颗星"
+      },
+      {
+        "id": "scifi-05",
+        "title": "轮换星际车道",
+        "type": "routing",
+        "prop": "car",
+        "params": {
+          "modes": 3,
+          "count": 2,
+          "repeats": false
+        },
+        "winLine": "挂号车一路绿灯",
+        "loseLine": "停进了隔壁宇宙"
+      },
+      {
+        "id": "scifi-06",
+        "title": "将快件送上反轨",
+        "type": "reflection",
+        "prop": "box",
+        "params": {
+          "modes": 2,
+          "count": 3,
+          "repeats": false
+        },
+        "winLine": "月背收到正面快件",
+        "loseLine": "包裹绕地球一圈"
+      },
+      {
+        "id": "scifi-07",
+        "title": "切出夜班模式",
+        "type": "polarity",
+        "prop": "star",
+        "params": {
+          "modes": 2,
+          "count": 3,
+          "repeats": false
+        },
+        "winLine": "夜班星准点交接",
+        "loseLine": "星星按了全员提醒"
+      },
+      {
+        "id": "scifi-08",
+        "title": "把暖舱冻住",
+        "type": "stabilizer",
+        "prop": "plant",
+        "params": {
+          "target": 0.62,
+          "width": 0.14,
+          "rate": 1.35,
+          "startsOn": true
+        },
+        "winLine": "蕨类拒签取暖费",
+        "loseLine": "种子长成了表格"
+      },
+      {
+        "id": "scifi-09",
+        "title": "替机器人轮三岗",
+        "type": "routing",
+        "prop": "robot",
+        "params": {
+          "modes": 3,
+          "count": 2,
+          "repeats": true
+        },
+        "winLine": "三岗共用一张工牌",
+        "loseLine": "机器人换到客户位"
+      },
+      {
+        "id": "scifi-10",
+        "title": "给逃生舱翻面",
+        "type": "reflection",
+        "prop": "rocket",
+        "params": {
+          "modes": 2,
+          "count": 3,
+          "repeats": true
+        },
+        "winLine": "舱门没开在昨天",
+        "loseLine": "逃生舱逃向茶水间"
+      },
+      {
+        "id": "scifi-11",
+        "title": "轮换气闸准入",
+        "type": "polarity",
+        "prop": "key",
+        "params": {
+          "modes": 2,
+          "count": 3,
+          "repeats": true
+        },
+        "winLine": "进门的人不用憋气",
+        "loseLine": "门自己打了个嗝"
+      },
+      {
+        "id": "scifi-12",
+        "title": "把义体稳到静音",
+        "type": "stabilizer",
+        "prop": "robot",
+        "params": {
+          "target": 0.49,
+          "width": 0.13,
+          "rate": 1.4,
+          "startsOn": false
+        },
+        "winLine": "义体不再自动跳舞",
+        "loseLine": "镜头外还在摇"
+      },
+      {
+        "id": "scifi-13",
+        "title": "按三路信号换线",
+        "type": "routing",
+        "prop": "flag",
+        "params": {
+          "modes": 3,
+          "count": 3,
+          "repeats": false
+        },
+        "winLine": "每条线都有候车位",
+        "loseLine": "飞船折叠成椅子"
+      },
+      {
+        "id": "scifi-14",
+        "title": "翻转失重王冠",
+        "type": "reflection",
+        "prop": "crown",
+        "params": {
+          "modes": 2,
+          "count": 3,
+          "repeats": false
+        },
+        "winLine": "王冠不再绕头跑",
+        "loseLine": "地球被加冕了"
+      },
+      {
+        "id": "scifi-15",
+        "title": "切出又切回时区",
+        "type": "polarity",
+        "prop": "clock",
+        "params": {
+          "modes": 2,
+          "count": 4,
+          "repeats": true
+        },
+        "winLine": "迟到前回来了",
+        "loseLine": "明早被排成昨晚"
+      },
+      {
+        "id": "scifi-16",
+        "title": "锁住反重力箱",
+        "type": "stabilizer",
+        "prop": "box",
+        "params": {
+          "target": 0.66,
+          "width": 0.14,
+          "rate": 1.36,
+          "startsOn": false
+        },
+        "winLine": "箱子终于肯落地",
+        "loseLine": "天花板签收了"
+      },
+      {
+        "id": "scifi-17",
+        "title": "给平行星换工位",
+        "type": "routing",
+        "prop": "star",
+        "params": {
+          "modes": 3,
+          "count": 3,
+          "repeats": true
+        },
+        "winLine": "找到了正经宇宙",
+        "loseLine": "章盖在了影分身上"
+      },
+      {
+        "id": "scifi-18",
+        "title": "翻轨接住太阳风",
+        "type": "reflection",
+        "prop": "bolt",
+        "params": {
+          "modes": 2,
+          "count": 4,
+          "repeats": false
+        },
+        "winLine": "已签收，吹乱了轨道",
+        "loseLine": "接住了风扇说明书"
+      },
+      {
+        "id": "scifi-19",
+        "title": "切换停泊信号",
+        "type": "polarity",
+        "prop": "ring",
+        "params": {
+          "modes": 2,
+          "count": 4,
+          "repeats": false
+        },
+        "winLine": "跃迁终于不漏风",
+        "loseLine": "停进了上星期"
+      },
+      {
+        "id": "scifi-20",
+        "title": "冻住恒星温度",
+        "type": "stabilizer",
+        "prop": "star",
+        "params": {
+          "target": 0.7,
+          "width": 0.13,
+          "rate": 1.5,
+          "startsOn": true
+        },
+        "winLine": "星核保温刚刚好",
+        "loseLine": "整个银河变温水"
+      },
+      {
+        "id": "scifi-21",
+        "title": "给量子芯片改线",
+        "type": "routing",
+        "prop": "chip",
+        "params": {
+          "modes": 3,
+          "count": 4,
+          "repeats": true
+        },
+        "winLine": "观测前后都能开机",
+        "loseLine": "另一半等你不看"
+      },
+      {
+        "id": "scifi-22",
+        "title": "翻过四道跃迁门",
+        "type": "reflection",
+        "prop": "ticket",
+        "params": {
+          "modes": 2,
+          "count": 4,
+          "repeats": true
+        },
+        "winLine": "下站终于不是上站",
+        "loseLine": "全车人退回周二"
+      },
+      {
+        "id": "scifi-23",
+        "title": "稳住备份大脑",
+        "type": "stabilizer",
+        "prop": "disk",
+        "params": {
+          "target": 0.58,
+          "width": 0.127,
+          "rate": 1.52,
+          "startsOn": false
+        },
+        "winLine": "码鸭记起了密码",
+        "loseLine": "恢复成了售货机"
+      },
+      {
+        "id": "scifi-24",
+        "title": "轮换星系主控线",
+        "type": "routing",
+        "prop": "drum",
+        "params": {
+          "modes": 3,
+          "count": 4,
+          "repeats": false
+        },
+        "winLine": "星系跟上了拍子",
+        "loseLine": "一颗星走错了位"
+      }
+    ],
+    "sprintOnly": [],
+    "boss": {
+      "id": "boss-sci-fi",
+      "title": "切换全舱主控！",
+      "winLine": "每条线路都签了字",
+      "loseLine": "控制台自己换了岗",
+      "definitions": [
+        {
+          "id": "boss-sci-fi-1",
+          "title": "切换进站路线",
+          "type": "reflection",
+          "prop": "rocket",
+          "params": {
+            "modes": 2,
+            "count": 2,
+            "repeats": false
+          }
+        },
+        {
+          "id": "boss-sci-fi-2",
+          "title": "轮换舱内总线",
+          "type": "routing",
+          "prop": "chip",
+          "params": {
+            "modes": 3,
+            "count": 2,
+            "repeats": false
+          }
+        },
+        {
+          "id": "boss-sci-fi-3",
+          "title": "让动力保持稳定",
+          "type": "stabilizer",
+          "prop": "bolt",
+          "params": {
+            "target": 0.63,
+            "width": 0.14,
+            "rate": 1.36,
+            "startsOn": true
+          }
+        }
+      ]
+    }
+  },
+  "retro": {
+    "focus": "确认",
+    "games": [
+      {
+        "id": "retro-01",
+        "title": "确认开机灯",
+        "type": "readyOnly",
+        "prop": "chip",
+        "params": {
+          "reveal": 0.28
+        },
+        "winLine": "这次没用胶布",
+        "loseLine": "只剩壳子能看清"
+      },
+      {
+        "id": "retro-02",
+        "title": "唤醒一台小掌机",
+        "type": "wake",
+        "prop": "chip",
+        "params": {
+          "count": 1
+        },
+        "winLine": "开机就剩一格电",
+        "loseLine": "电池抢先跳了槽"
+      },
+      {
+        "id": "retro-03",
+        "title": "确认盘位",
+        "type": "selector",
+        "prop": "disk",
+        "params": {
+          "slots": 2
+        },
+        "winLine": "存档上都是指纹",
+        "loseLine": "磁盘飞到风扇里"
+      },
+      {
+        "id": "retro-04",
+        "title": "锁住正品图标",
+        "type": "confirm",
+        "prop": "ticket",
+        "params": {
+          "slots": 3
+        },
+        "winLine": "不用吹也能玩",
+        "loseLine": "卡带里塞了张发票"
+      },
+      {
+        "id": "retro-05",
+        "title": "确认对比度",
+        "type": "readyOnly",
+        "prop": "star",
+        "params": {
+          "reveal": 0.35
+        },
+        "winLine": "这点确实在亮",
+        "loseLine": "那是鼻尖反光"
+      },
+      {
+        "id": "retro-06",
+        "title": "给双机逐台确认",
+        "type": "wake",
+        "prop": "ring",
+        "params": {
+          "count": 2
+        },
+        "winLine": "隔壁屏幕终于在线",
+        "loseLine": "接到了办公室电饭煲"
+      },
+      {
+        "id": "retro-07",
+        "title": "为开机哔声选档",
+        "type": "selector",
+        "prop": "bell",
+        "params": {
+          "slots": 2
+        },
+        "winLine": "终于只哔一声",
+        "loseLine": "哔声说还没起床"
+      },
+      {
+        "id": "retro-08",
+        "title": "锁定没吓过人的档",
+        "type": "confirm",
+        "prop": "ghost",
+        "params": {
+          "slots": 3
+        },
+        "winLine": "存档终于有名字",
+        "loseLine": "读出来一篇遗嘱"
+      },
+      {
+        "id": "retro-09",
+        "title": "等像素包签收亮灯",
+        "type": "readyOnly",
+        "prop": "box",
+        "params": {
+          "reveal": 0.49
+        },
+        "winLine": "一包只有八个点",
+        "loseLine": "最后一点掉地上了"
+      },
+      {
+        "id": "retro-10",
+        "title": "分批确认两条鼓轨",
+        "type": "wake",
+        "prop": "drum",
+        "params": {
+          "count": 2
+        },
+        "winLine": "四拍正好塞进一格",
+        "loseLine": "鼓手抢先换电池"
+      },
+      {
+        "id": "retro-11",
+        "title": "把双机线选到空位",
+        "type": "selector",
+        "prop": "ring",
+        "params": {
+          "slots": 3
+        },
+        "winLine": "插头终于认了门",
+        "loseLine": "线越接越像耳机"
+      },
+      {
+        "id": "retro-12",
+        "title": "锁定旧卡带编号",
+        "type": "confirm",
+        "prop": "chip",
+        "params": {
+          "slots": 4
+        },
+        "winLine": "主板说看得清楚",
+        "loseLine": "读到了隔壁周报"
+      },
+      {
+        "id": "retro-13",
+        "title": "确认播完片头",
+        "type": "readyOnly",
+        "prop": "bell",
+        "params": {
+          "reveal": 0.56
+        },
+        "winLine": "三声，今天不重启",
+        "loseLine": "数上了隔壁开门声"
+      },
+      {
+        "id": "retro-14",
+        "title": "逐台解锁街机币箱",
+        "type": "wake",
+        "prop": "ring",
+        "params": {
+          "count": 2
+        },
+        "winLine": "代币一枚没吞",
+        "loseLine": "机器说先买会员"
+      },
+      {
+        "id": "retro-15",
+        "title": "从三格挑一枚磁盘",
+        "type": "selector",
+        "prop": "disk",
+        "params": {
+          "slots": 3
+        },
+        "winLine": "真的读出了记录",
+        "loseLine": "读出了舅舅记账"
+      },
+      {
+        "id": "retro-16",
+        "title": "锁住像素王冠样式",
+        "type": "confirm",
+        "prop": "crown",
+        "params": {
+          "slots": 4
+        },
+        "winLine": "王冠像素一颗没丢",
+        "loseLine": "戴上的是一格灰"
+      },
+      {
+        "id": "retro-17",
+        "title": "确认记分牌补发",
+        "type": "readyOnly",
+        "prop": "bell",
+        "params": {
+          "reveal": 0.63
+        },
+        "winLine": "记分牌补发了分",
+        "loseLine": "分数补给了路人"
+      },
+      {
+        "id": "retro-18",
+        "title": "给三台机器分别确认",
+        "type": "wake",
+        "prop": "chip",
+        "params": {
+          "count": 3
+        },
+        "winLine": "三台都肯重新开机",
+        "loseLine": "一台拒绝更新"
+      },
+      {
+        "id": "retro-19",
+        "title": "在三槽找出测试格",
+        "type": "selector",
+        "prop": "box",
+        "params": {
+          "slots": 3
+        },
+        "winLine": "这格没有装反",
+        "loseLine": "截图里只剩边框"
+      },
+      {
+        "id": "retro-20",
+        "title": "锁住回弹键型号",
+        "type": "confirm",
+        "prop": "shoe",
+        "params": {
+          "slots": 4
+        },
+        "winLine": "最后一键说谢谢",
+        "loseLine": "空格弹到天花板"
+      },
+      {
+        "id": "retro-21",
+        "title": "三站确认软盘热线",
+        "type": "wake",
+        "prop": "disk",
+        "params": {
+          "count": 3
+        },
+        "winLine": "客服答复不必重启",
+        "loseLine": "软盘请你稍后重拨"
+      },
+      {
+        "id": "retro-22",
+        "title": "给小喇叭选试音槽",
+        "type": "selector",
+        "prop": "drum",
+        "params": {
+          "slots": 3
+        },
+        "winLine": "邻居听见也没投诉",
+        "loseLine": "小喇叭唱破了音"
+      },
+      {
+        "id": "retro-23",
+        "title": "确认掌机充好一格",
+        "type": "readyOnly",
+        "prop": "bolt",
+        "params": {
+          "reveal": 0.66
+        },
+        "winLine": "一格够再打一局",
+        "loseLine": "一格变成一口气"
+      },
+      {
+        "id": "retro-24",
+        "title": "锁定并确认最高分",
+        "type": "confirm",
+        "prop": "disk",
+        "params": {
+          "slots": 4
+        },
+        "winLine": "关机后数字还在",
+        "loseLine": "满分变成了日期"
+      }
+    ],
+    "sprintOnly": [],
+    "boss": {
+      "id": "boss-retro",
+      "title": "确认旧机器！",
+      "winLine": "旧主机全员愿意开机",
+      "loseLine": "一台机器按了拒绝",
+      "definitions": [
+        {
+          "id": "boss-retro-1",
+          "title": "唤醒第一台",
+          "type": "wake",
+          "prop": "disk",
+          "params": {
+            "count": 1
+          }
+        },
+        {
+          "id": "boss-retro-2",
+          "title": "选中第二台盘位",
+          "type": "selector",
+          "prop": "ring",
+          "params": {
+            "slots": 2
+          }
+        },
+        {
+          "id": "boss-retro-3",
+          "title": "锁定第三台标记",
+          "type": "confirm",
+          "prop": "chip",
+          "params": {
+            "slots": 3
+          }
+        }
+      ]
+    }
+  }
+}

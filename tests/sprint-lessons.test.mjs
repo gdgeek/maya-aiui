@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chapters } from '../pages/index/catalog.js';
-import { sprint } from '../pages/index/sprint.js';
+import { sprint, sprintPool } from '../pages/index/sprint.js';
 import { getSprintBlock, sprintBlockProfile, sprintBlockProgress } from '../pages/index/sprint-course.js';
 import { roundRandom } from '../pages/index/round-order.js';
 
@@ -9,6 +9,8 @@ const practiceSlots = [3, 6, 9];
 const returnSlots = [2, 5, 8];
 const owner = new Map(chapters.map(chapter => [chapter.boss.id, chapter]));
 const seeds = [0, 1, 20261209, 0x80000000, 0xffffffff];
+const bagsSize = chapters.flatMap(sprintPool).length * 3;
+const sampleBlocks = Math.max(85, 5 + Math.ceil(bagsSize / 8));
 const mechanisms = {
   sports: ['move-jump', 'move-lanes', 'move-dash'],
   strange: ['strange-seal', 'strange-steady', 'strange-vote'],
@@ -22,13 +24,13 @@ const mechanisms = {
 test('each boss is preceded by its three mechanics at the same learned tier', () => {
   const covered = new Set();
   for (const seed of seeds) {
-    for (let blockIndex = 1; blockIndex < 85; blockIndex++) {
+    for (let blockIndex = 1; blockIndex < sampleBlocks; blockIndex++) {
       const block = getSprintBlock(blockIndex, seed);
       const chapter = owner.get(block.boss.id);
       const bossProfile = sprintBlockProfile(blockIndex, 11, block.boss, true);
       const practice = practiceSlots.map(index => block.games[index]);
       assert.equal(new Set(block.rounds.map(game => game.id)).size, 12);
-      assert.ok(practice.every(game => chapter.games.includes(game)), chapter.id);
+      assert.ok(practice.every(game => sprintPool(chapter).includes(game)), chapter.id);
       if (mechanisms[chapter.id]) {
         assert.deepEqual(practice.map(game => game.type).sort(), [...mechanisms[chapter.id]].sort(), chapter.id);
       }
@@ -75,16 +77,16 @@ test('maximum-speed mode starts only after all three ordinary bags have been con
   for (const seed of seeds) {
     let ordinaryCount = 0;
     const seen = new Set();
-    for (let blockIndex = 0; blockIndex < 85; blockIndex++) {
+    for (let blockIndex = 0; blockIndex < sampleBlocks; blockIndex++) {
       const progress = sprintBlockProgress(blockIndex);
       if (progress.maxSpeed) {
-        assert.ok(ordinaryCount >= 204 * 3);
-        assert.equal(seen.size, 204 * 3);
+        assert.ok(ordinaryCount >= bagsSize);
+        assert.equal(seen.size, bagsSize);
         assert.equal(progress.speedLevel, 1);
         assert.equal(sprintBlockProgress(blockIndex - 1).maxSpeed, false);
         break;
       }
-      assert.ok(ordinaryCount < 204 * 3);
+      assert.ok(ordinaryCount < bagsSize);
       const block = getSprintBlock(blockIndex, seed);
       block.games.forEach((game, index) => {
         const lesson = blockIndex > 0 && practiceSlots.includes(index);
@@ -95,7 +97,7 @@ test('maximum-speed mode starts only after all three ordinary bags have been con
         ordinaryCount++;
       });
     }
-    assert.ok(ordinaryCount >= 204 * 3, 'the speed threshold must be reachable');
+    assert.ok(ordinaryCount >= bagsSize, 'the speed threshold must be reachable');
   }
 });
 

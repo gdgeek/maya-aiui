@@ -1,4 +1,5 @@
 import { bright, middle, quiet, box, circle, path, rect, drawMark, drawProp } from './catalog-art.js';
+import { gameData } from './game-data.generated.js';
 
 const stages = {
   1: [0.83],
@@ -36,7 +37,7 @@ function modeBadge(ctx, x, y, index, active) {
   drawMark(ctx, index, x, y);
 }
 
-function makeRoute(random, [baseModes, baseCount, repeats], tier) {
+function makeRoute(random, [baseModes, baseCount, repeats], tier, profile) {
   const modeCount = tier === 0 ? 2 : baseModes;
   const count = tier === 0 ? Math.max(1, baseCount - 2)
     : tier === 1 ? Math.max(2, baseCount - 1)
@@ -48,7 +49,8 @@ function makeRoute(random, [baseModes, baseCount, repeats], tier) {
       : repeats ? choose(random, modeCount) : 1 + choose(random, modeCount - 1);
     requests.push((previous + change) % modeCount);
   }
-  const gates = tier === 2 ? stages[count].map(gate => gate + (random() - 0.5) * 0.036)
+  const gates = tier === 2 || profile?.roundSeed !== undefined
+    ? stages[count].map(gate => gate + (random() - 0.5) * 0.036)
     : stages[count];
   return {
     requests,
@@ -243,7 +245,7 @@ function pairTap(progress, state, confirm, prime) {
     if (prime) prime();
     return null;
   }
-  if (age < confirmDelay - epsilon) return null;
+  if (age < (state.confirmDelay ?? confirmDelay) - epsilon) return null;
   state.firstTap = null;
   return confirm(age);
 }
@@ -251,7 +253,7 @@ function pairTap(progress, state, confirm, prime) {
 function pairLights(ctx, progress, state) {
   const age = pairAge(progress, state);
   const armed = state.preAwake || state.preselected || pairing(age);
-  const ready = state.preAwake || state.preselected || age >= confirmDelay;
+  const ready = state.preAwake || state.preselected || age >= (state.confirmDelay ?? confirmDelay);
   box(ctx, 250, 62, 14, 14, armed ? bright : quiet);
   box(ctx, 269, 62, 14, 14, ready ? bright : quiet);
   if (armed) rect(ctx, 252, 66, 10, 6, middle);
@@ -265,11 +267,16 @@ function wakeStep(progress, state) {
 
 const wake = {
   prompt: '先点唤醒，再点确认，不用抢快',
-  create(_random, [baseCount], tier) {
+  create(random, [baseCount], tier, profile) {
     const count = tier === 0 ? 1 : tier === 1 ? Math.max(1, baseCount - 1)
       : tier === 2 ? Math.min(3, baseCount + 1) : baseCount;
     const ends = count === 1 ? [1] : count === 2 ? [0.53, 1] : [0.37, 0.68, 1];
-    return { ends, completed: 0, firstTap: null, preAwake: tier === 0 };
+    const state = { ends, completed: 0, firstTap: null, preAwake: tier === 0 };
+    if (profile?.roundSeed === undefined) return state;
+    if (state.preAwake) return { ...state, propX: 154 + choose(random, 33) };
+    const shortestPart = Math.min(...ends.map((end, index) => end - (ends[index - 1] ?? 0))) * roundDuration(profile);
+    const variation = Math.min(380, Math.max(0, (shortestPart - confirmDelay) * 0.1));
+    return { ...state, confirmDelay: confirmDelay + Math.floor(variation * (0.4 + random() * 0.6)) };
   },
   instruction(state) {
     if (state.preAwake) return '机器已醒，点一下确认';
@@ -282,7 +289,7 @@ const wake = {
   },
   draw(ctx, progress, state, prop) {
     const step = wakeStep(progress, state);
-    drawProp(ctx, prop, 170, 45, 53, state.preAwake || pairing(pairAge(progress, state)) || state.completed > 0);
+    drawProp(ctx, prop, state.propX ?? 170, 45, 53, state.preAwake || pairing(pairAge(progress, state)) || state.completed > 0);
     for (let index = 0; index < state.ends.length; index++) {
       const x = 126 + index * 37;
       box(ctx, x - 10, 73, 20, 11, index === step ? bright : quiet);
@@ -374,10 +381,10 @@ function cassetteAt(progress, state) {
   return state.order[Math.min(state.order.length - 1, Math.floor(progress * state.order.length))];
 }
 
-function makeCassette(random, slots, avoidTarget) {
+function makeCassette(random, slots, avoidTarget, selectableSlots) {
   const target = avoidTarget === undefined ? choose(random, 4) : (avoidTarget + 1 + choose(random, 3)) % 4;
   if (slots === 1) return { target, slot: 0, order: [target] };
-  const slot = 1 + choose(random, slots - 2);
+  const slot = selectableSlots === undefined ? 1 + choose(random, slots - 2) : choose(random, selectableSlots);
   const order = Array.from({ length: slots }, (_, index) =>
     index === slot ? target : (target + 1 + index % 3) % 4);
   return { target, slot, order };
@@ -392,9 +399,13 @@ function cassetteSection(progress, state) {
 
 const confirm = {
   prompt: '相同图案时点一下锁住，再点确认',
-  create(random, [baseSlots], tier) {
-    const task = makeCassette(random, tier === 0 ? 1 : baseSlots);
-    const checks = tier === 2 ? [task, makeCassette(random, baseSlots, task.target)] : null;
+  create(random, [baseSlots], tier, profile) {
+    const slots = tier === 0 ? 1 : baseSlots;
+    const slotMs = roundDuration(profile) / ((tier === 2 ? 2 : 1) * slots);
+    // The last slot must leave time to see the match and confirm after locking.
+    const selectableSlots = profile?.roundSeed === undefined ? undefined : slotMs < 650 ? slots - 1 : slots;
+    const task = makeCassette(random, slots, undefined, selectableSlots);
+    const checks = tier === 2 ? [task, makeCassette(random, slots, task.target, selectableSlots)] : null;
     return { ...task, checks, completed: 0, preselected: tier === 0,
       firstTap: null, locked: null, confirmed: false };
   },
@@ -445,7 +456,7 @@ const confirm = {
 
 const readyOnly = {
   prompt: '等机器亮勾，点一下确认',
-  create(random, [reveal], tier) {
+  create(random, [reveal], tier, profile) {
     if (tier === 2) {
       return { reveal: 0.14 + random() * 0.08, warmup: 0.17 + random() * 0.07,
         warmFrom: 0, required: 2, checked: 0, confirmed: false };
@@ -455,7 +466,8 @@ const readyOnly = {
         warmFrom: 0, required: 1, checked: 0, confirmed: false };
     }
     return { reveal: tier === 0 ? 0 : reveal + random() * 0.06,
-      warmFrom: 0, required: 1, checked: 0, confirmed: false };
+      warmFrom: 0, required: 1, checked: 0, confirmed: false,
+      ...(tier === 0 && profile?.roundSeed !== undefined ? { propX: 130 + choose(random, 25) } : {}) };
   },
   instruction(state) {
     if (state.required > 1) return '两台分别亮勾，每台亮后点一次';
@@ -472,7 +484,7 @@ const readyOnly = {
   },
   draw(ctx, progress, state, prop) {
     const ready = state.reveal !== null && progress >= state.reveal;
-    drawProp(ctx, prop, 144, 43, 52, ready);
+    drawProp(ctx, prop, state.propX ?? 144, 43, 52, ready);
     box(ctx, 197, 28, 54, 35, ready ? bright : middle, 3);
     if (ready) check(ctx, 224, 45);
     else if (state.reveal !== null) {
@@ -517,14 +529,27 @@ const rules = {
   readyOnly,
 };
 
-function makeGame(id, [title, type, prop, parameters, winLine, loseLine]) {
+const sourceFile = 'content/games/machines.json';
+const parameterFields = {
+  polarity: ['modes', 'count', 'repeats'],
+  reflection: ['modes', 'count', 'repeats'],
+  routing: ['modes', 'count', 'repeats'],
+  stabilizer: ['target', 'width', 'rate', 'startsOn'],
+  wake: ['count'], selector: ['slots'], confirm: ['slots'], readyOnly: ['reveal'],
+};
+
+function makeGame({ id, title, type, prop, params, winLine, loseLine }) {
+  if (!Object.prototype.hasOwnProperty.call(rules, type)) {
+    throw new Error(`${sourceFile}: ${id}: unknown machine mechanic "${type}"`);
+  }
   const rule = rules[type];
+  const parameters = parameterFields[type].map(field => params[field]);
   return {
     id, title, type, prop, winLine, loseLine,
     prompt: rule.prompt,
     create(random, profile) {
       const tier = formTier(profile);
-      const state = rule.create(random, parameters, tier);
+      const state = rule.create(random, parameters, tier, profile);
       return tier === null ? state : { ...state, tier, difficulty: tier / 2, duration: profile.duration };
     },
     instruction(state) { return rule.instruction?.(state) || rule.prompt; },
@@ -536,67 +561,14 @@ function makeGame(id, [title, type, prop, parameters, winLine, loseLine]) {
   };
 }
 
-const spaceRequests = [
-  ['倒换登舱许可', 'polarity', 'ticket', [2, 2, false], '火星今晚准时开门', '门把自己放出去了'],
-  ['翻轨送回卫星', 'reflection', 'moon', [2, 2, false], '卫星知道哪边是家', '漂去给云做邻居了'],
-  ['换气别关错阀', 'polarity', 'bottle', [2, 2, true], '太空终于不漏风', '气瓶开始吹口哨'],
-  ['给月球充到线', 'stabilizer', 'moon', [0.54, 0.15, 1.28, false], '月亮同意亮半盏', '电费扣了一颗星'],
-  ['轮换星际车道', 'routing', 'car', [3, 2, false], '挂号车一路绿灯', '停进了隔壁宇宙'],
-  ['将快件送上反轨', 'reflection', 'box', [2, 3, false], '月背收到正面快件', '包裹绕地球一圈'],
-  ['切出夜班模式', 'polarity', 'star', [2, 3, false], '夜班星准点交接', '星星按了全员提醒'],
-  ['把暖舱冻住', 'stabilizer', 'plant', [0.62, 0.14, 1.35, true], '蕨类拒签取暖费', '种子长成了表格'],
-  ['替机器人轮三岗', 'routing', 'robot', [3, 2, true], '三岗共用一张工牌', '机器人换到客户位'],
-  ['给逃生舱翻面', 'reflection', 'rocket', [2, 3, true], '舱门没开在昨天', '逃生舱逃向茶水间'],
-  ['轮换气闸准入', 'polarity', 'key', [2, 3, true], '进门的人不用憋气', '门自己打了个嗝'],
-  ['把义体稳到静音', 'stabilizer', 'robot', [0.49, 0.13, 1.4, false], '义体不再自动跳舞', '镜头外还在摇'],
-  ['按三路信号换线', 'routing', 'flag', [3, 3, false], '每条线都有候车位', '飞船折叠成椅子'],
-  ['翻转失重王冠', 'reflection', 'crown', [2, 3, false], '王冠不再绕头跑', '地球被加冕了'],
-  ['切出又切回时区', 'polarity', 'clock', [2, 4, true], '迟到前回来了', '明早被排成昨晚'],
-  ['锁住反重力箱', 'stabilizer', 'box', [0.66, 0.14, 1.36, false], '箱子终于肯落地', '天花板签收了'],
-  ['给平行星换工位', 'routing', 'star', [3, 3, true], '找到了正经宇宙', '章盖在了影分身上'],
-  ['翻轨接住太阳风', 'reflection', 'bolt', [2, 4, false], '已签收，吹乱了轨道', '接住了风扇说明书'],
-  ['切换停泊信号', 'polarity', 'ring', [2, 4, false], '跃迁终于不漏风', '停进了上星期'],
-  ['冻住恒星温度', 'stabilizer', 'star', [0.70, 0.13, 1.5, true], '星核保温刚刚好', '整个银河变温水'],
-  ['给量子芯片改线', 'routing', 'chip', [3, 4, true], '观测前后都能开机', '另一半等你不看'],
-  ['翻过四道跃迁门', 'reflection', 'ticket', [2, 4, true], '下站终于不是上站', '全车人退回周二'],
-  ['稳住备份大脑', 'stabilizer', 'disk', [0.58, 0.127, 1.52, false], '码鸭记起了密码', '恢复成了售货机'],
-  ['轮换星系主控线', 'routing', 'drum', [3, 4, false], '星系跟上了拍子', '一颗星走错了位'],
-];
-
-const retroRequests = [
-  ['确认开机灯', 'readyOnly', 'chip', [0.28], '这次没用胶布', '只剩壳子能看清'],
-  ['唤醒一台小掌机', 'wake', 'chip', [1], '开机就剩一格电', '电池抢先跳了槽'],
-  ['确认盘位', 'selector', 'disk', [2], '存档上都是指纹', '磁盘飞到风扇里'],
-  ['锁住正品图标', 'confirm', 'ticket', [3], '不用吹也能玩', '卡带里塞了张发票'],
-  ['确认对比度', 'readyOnly', 'star', [0.35], '这点确实在亮', '那是鼻尖反光'],
-  ['给双机逐台确认', 'wake', 'ring', [2], '隔壁屏幕终于在线', '接到了办公室电饭煲'],
-  ['为开机哔声选档', 'selector', 'bell', [2], '终于只哔一声', '哔声说还没起床'],
-  ['锁定没吓过人的档', 'confirm', 'ghost', [3], '存档终于有名字', '读出来一篇遗嘱'],
-  ['等像素包签收亮灯', 'readyOnly', 'box', [0.49], '一包只有八个点', '最后一点掉地上了'],
-  ['分批确认两条鼓轨', 'wake', 'drum', [2], '四拍正好塞进一格', '鼓手抢先换电池'],
-  ['把双机线选到空位', 'selector', 'ring', [3], '插头终于认了门', '线越接越像耳机'],
-  ['锁定旧卡带编号', 'confirm', 'chip', [4], '主板说看得清楚', '读到了隔壁周报'],
-  ['确认播完片头', 'readyOnly', 'bell', [0.56], '三声，今天不重启', '数上了隔壁开门声'],
-  ['逐台解锁街机币箱', 'wake', 'ring', [2], '代币一枚没吞', '机器说先买会员'],
-  ['从三格挑一枚磁盘', 'selector', 'disk', [3], '真的读出了记录', '读出了舅舅记账'],
-  ['锁住像素王冠样式', 'confirm', 'crown', [4], '王冠像素一颗没丢', '戴上的是一格灰'],
-  ['确认记分牌补发', 'readyOnly', 'bell', [0.63], '记分牌补发了分', '分数补给了路人'],
-  ['给三台机器分别确认', 'wake', 'chip', [3], '三台都肯重新开机', '一台拒绝更新'],
-  ['在三槽找出测试格', 'selector', 'box', [3], '这格没有装反', '截图里只剩边框'],
-  ['锁住回弹键型号', 'confirm', 'shoe', [4], '最后一键说谢谢', '空格弹到天花板'],
-  ['三站确认软盘热线', 'wake', 'disk', [3], '客服答复不必重启', '软盘请你稍后重拨'],
-  ['给小喇叭选试音槽', 'selector', 'drum', [3], '邻居听见也没投诉', '小喇叭唱破了音'],
-  ['确认掌机充好一格', 'readyOnly', 'bolt', [0.66], '一格够再打一局', '一格变成一口气'],
-  ['锁定并确认最高分', 'confirm', 'disk', [4], '关机后数字还在', '满分变成了日期'],
-];
 
 function partAt(progress, count) {
   const index = Math.min(count - 1, Math.floor(progress * count));
   return { index, progress: progress * count - index };
 }
 
-function makeBoss(id, title, winLine, loseLine, definitions) {
-  const chain = definitions.map((definition, index) => makeGame(`${id}-${index + 1}`, definition));
+function makeBoss({ id, title, winLine, loseLine, definitions }) {
+  const chain = definitions.map(definition => makeGame(definition));
 
   function prepare(state, index) {
     const part = state.parts[index];
@@ -676,22 +648,14 @@ function makeBoss(id, title, winLine, loseLine, definitions) {
   };
 }
 
-function makeChapter(prefix, focus, rows, boss) {
-  const games = rows.map((row, index) => makeGame(`${prefix}-${String(index + 1).padStart(2, '0')}`, row));
-  return { focus, games, boss };
+function makeChapter({ games, boss, sprintOnly = [], ...options }) {
+  return {
+    ...options,
+    games: games.map(definition => makeGame(definition)),
+    boss: makeBoss(boss),
+    sprintOnly: sprintOnly.map(definition => makeGame(definition)),
+  };
 }
 
-export const machineChapters = {
-  sciFi: makeChapter('scifi', '切换', spaceRequests,
-    makeBoss('boss-sci-fi', '切换全舱主控！', '每条线路都签了字', '控制台自己换了岗', [
-      ['切换进站路线', 'reflection', 'rocket', [2, 2, false]],
-      ['轮换舱内总线', 'routing', 'chip', [3, 2, false]],
-      ['让动力保持稳定', 'stabilizer', 'bolt', [0.63, 0.14, 1.36, true]],
-    ])),
-  retro: makeChapter('retro', '确认', retroRequests,
-    makeBoss('boss-retro', '确认旧机器！', '旧主机全员愿意开机', '一台机器按了拒绝', [
-      ['唤醒第一台', 'wake', 'disk', [1]],
-      ['选中第二台盘位', 'selector', 'ring', [2]],
-      ['锁定第三台标记', 'confirm', 'chip', [3]],
-    ])),
-};
+export const machineChapters = Object.fromEntries(Object.entries(gameData.machines)
+  .map(([id, definition]) => [id, makeChapter(definition)]));

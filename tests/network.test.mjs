@@ -349,6 +349,85 @@ test('restored local score cannot create a new cloud attempt', async () => {
   assert.equal(await scores.begin({ points: 12, attempted: 12 }), false);
 });
 
+test('preload reserves one ranked run without starting play and uses the actual play duration', async () => {
+  let time = 0;
+  let pending = null;
+  let starts = 0;
+  const client = {
+    session: () => ({ ...saved(), deviceBound: true }),
+    request: async () => ({ runId: 'prepared-' + ++starts }),
+    pending: () => pending,
+    savePending: result => { pending = result; },
+    flushPending: async () => { const result = pending; pending = null; return result; },
+  };
+  const scores = createScoreSession(client, () => time);
+  const fresh = { attempted: 0, points: 0 };
+  assert.deepEqual(await Promise.all([scores.preload(), scores.preload()]), [true, true]);
+  assert.equal(starts, 1);
+  assert.equal(scores.active(), null);
+  assert.equal(scores.beginPrepared({ attempted: 1, points: 0 }), false);
+  time = 7_000;
+  assert.equal(scores.beginPrepared(fresh), true);
+  time = 10_500;
+  const settled = await scores.finish({ attempted: 1, points: 1, cleared: 1, maxCombo: 1, perfects: 0 });
+  assert.equal(settled.runId, 'prepared-1');
+  assert.equal(settled.result.durationMs, 3_500);
+  assert.equal(scores.beginPrepared(fresh), false);
+  assert.equal(starts, 1);
+});
+
+test('a stale or aborted rank grant cannot attach to a run for another session', async () => {
+  let current = { ...saved(), deviceBound: true };
+  const replies = [];
+  const client = {
+    session: () => current,
+    flushPending: async () => null,
+    request: (_path, options) => new Promise(resolve => replies.push({ resolve, ...options })),
+  };
+  const scores = createScoreSession(client);
+  const fresh = { attempted: 0, points: 0 };
+  const old = scores.preload();
+  await Promise.resolve();
+  assert.equal(scores.beginPrepared(fresh), false);
+  current = { ...saved('2', 'token-2'), deviceBound: true };
+  const controller = new AbortController();
+  const canceled = scores.preload(controller.signal);
+  await Promise.resolve();
+  assert.equal(replies[0].signal.aborted, true);
+  controller.abort();
+  const latest = scores.preload();
+  await Promise.resolve();
+  replies[2].resolve({ runId: 'current-grant' });
+  assert.equal(await latest, true);
+  replies[0].resolve({ runId: 'old-grant' });
+  replies[1].resolve({ runId: 'canceled-grant' });
+  assert.equal(await old, false);
+  assert.equal(await canceled, false);
+  assert.equal(scores.beginPrepared(fresh), true);
+  assert.equal(scores.active().runId, 'current-grant');
+});
+
+test('a prepared run waits for an older queued result without blocking local play', async () => {
+  let pending = false;
+  let starts = 0;
+  const client = {
+    session: () => ({ ...saved(), deviceBound: true }),
+    pending: () => pending,
+    flushPending: async () => { pending = false; },
+    request: async () => ({ runId: 'prepared-' + ++starts }),
+  };
+  const scores = createScoreSession(client);
+  assert.equal(await scores.preload(), true);
+  pending = true;
+  assert.equal(scores.beginPrepared({ attempted: 0, points: 0 }), false);
+  assert.equal(await scores.finish({ attempted: 1, points: 1 }), null);
+  assert.equal(pending, true);
+  assert.equal(await scores.preload(), true);
+  assert.equal(starts, 1);
+  assert.equal(scores.beginPrepared({ attempted: 0, points: 0 }), true);
+  assert.equal(scores.active().runId, 'prepared-1');
+});
+
 test('late unauthorized response from old token cannot clear newly bound identity', async () => {
   let respond;
   const client = createGameClient({ origin, storage: storage(), fetcher: () => new Promise(resolve => { respond = resolve; }) });

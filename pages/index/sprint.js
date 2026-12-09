@@ -1,23 +1,17 @@
 import { chapters } from './catalog.js';
+import { gameData } from './game-data.generated.js';
 
-const route = [
-  ['moon', 4700],
-  ['monday', 4550],
-  ['bill-pop', 4400],
-  ['tune', 4300],
-  ['match', 4250],
-  ['verify', 4100],
-  ['lamp-blanket', 4500],
-  ['strange-01', 4000],
-  ['bridge', 3900],
-  ['intro-a01', 3800],
-  ['recall', 3650],
-];
+const { opening: route, disabled = [] } = gameData.catalog.sprint;
+const disabledIds = new Set(disabled);
 
-const catalogGames = new Map(chapters.flatMap(chapter => chapter.games.map(game => [game.id, game])));
-const games = route.map(([id]) => {
+export function sprintPool(chapter) {
+  return [...chapter.games, ...(chapter.sprintOnly || [])].filter(game => !disabledIds.has(game.id));
+}
+
+const catalogGames = new Map(chapters.flatMap(chapter => sprintPool(chapter).map(game => [game.id, game])));
+const games = route.map(({ id }) => {
   const game = catalogGames.get(id);
-  if (!game) throw new Error(`Unknown sprint microgame: ${id}`);
+  if (!game) throw new Error(`content/games/catalog.json · 冲分开场关卡 ${id} 不存在或已停用`);
   return game;
 });
 const boss = chapters.find(chapter => chapter.id === 'intro').boss;
@@ -35,7 +29,7 @@ export const sprint = {
 
 export function sprintProfile(index, isBoss) {
   return {
-    duration: isBoss ? 10500 : route[index][1], difficulty: 0, tier: 0,
-    ...(!isBoss && route[index][0] === 'lamp-blanket' ? { openingLesson: 'two-tap' } : {}),
+    duration: isBoss ? 10500 : route[index].duration, difficulty: 0, tier: 0,
+    ...(!isBoss && route[index].lesson ? { openingLesson: route[index].lesson } : {}),
   };
 }

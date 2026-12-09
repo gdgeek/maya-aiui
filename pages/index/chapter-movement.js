@@ -1,3 +1,4 @@
+import { gameData } from './game-data.generated.js';
 import { box, bright, circle, drawProp, middle, path, quiet, rect } from './catalog-art.js';
 
 const ground = 63;
@@ -294,32 +295,7 @@ function lanes(id, title, prop, reverse, gates, winLine, loseLine, mastery = fal
   };
 }
 
-const sportsGames = [
-  jump('sports-01', '排球也要跨栏', 'ball', false, [[0.59, 0.058, 12]], 0.49, 32, '球替自己报了名', '栏杆说它不参赛'),
-  dash('sports-02', '跑鞋抢过终点门', 'shoe', false, 0.24, 0.63, 0.79, 0.27, '鞋先一步领了奖', '鞋带还在办入场证'),
-  lanes('sports-03', '给接力车换道', 'car', false, [0.27, 0.82], '交接棒已送达', '车跑去看台加油'),
-  jump('sports-04', '让奖杯跳上场', 'cup', false, [[0.57, 0.062, 14]], 0.47, 34, '奖杯也过了预赛', '冠军先听见杯响'),
-  dash('sports-05', '把水送到计时门', 'bottle', false, 0.28, 0.58, 0.73, 0.26, '补水比冲线准时', '选手先喝了空气'),
-  lanes('sports-06', '让铁环改走内圈', 'ring', true, [0.23, 0.72], '内圈首次自己完赛', '铁环滚回售票处'),
-  jump('sports-07', '接力棒来跨栏', 'bolt', false, [[0.49, 0.035, 13], [0.64, 0.035, 13]], 0.51, 35, '棒一根，栏还在', '交接棒被栏杆接走'),
-  dash('sports-08', '汽水冲过检录口', 'bottle', true, 0.29, 0.55, 0.72, 0.25, '汽水没跑掉一滴', '检录员喝了泡沫'),
-  lanes('sports-09', '让旗避开路障', 'flag', false, [0.22, 0.76], '加油旗准时就位', '旗给路障加起了油'),
-  jump('sports-10', '飞盘跳过逆风板', 'disk', true, [[0.57, 0.067, 16]], 0.45, 35, '逆风没追上飞盘', '飞盘停成了一堵墙'),
-  dash('sports-11', '主裁的帽子别迟到', 'hat', false, 0.32, 0.58, 0.75, 0.25, '帽子赶上第一哨', '裁判把帽子罚下'),
-  lanes('sports-12', '球拍逐门过', 'racket', false, [0.21, 0.43, 0.84], '每扇门都认得球拍', '球拍又走进练习场'),
-  jump('sports-13', '给落地钟加跨栏', 'clock', false, [[0.53, 0.041, 15], [0.67, 0.036, 12]], 0.50, 35, '钟越栏不掉指针', '时间摔慢了半拍'),
-  dash('sports-14', '飞鞋冲过换人区', 'shoe', true, 0.32, 0.54, 0.72, 0.25, '鞋换人时没减速', '替补只接到鞋盒'),
-  lanes('sports-15', '替路锥让门', 'cone', true, [0.19, 0.44, 0.84], '路锥今天不挡路', '路锥挡了自己的道'),
-  jump('sports-16', '跳过赛道广告牌', 'ball', true, [[0.47, 0.037, 15], [0.62, 0.042, 15]], 0.52, 36, '广告没挡住比赛', '球拍成了广告主角'),
-  lanes('sports-17', '让球拍换跑道', 'racket', true, [0.29, 0.78], '球拍本人跑完了', '球拍抢跑到观众席', true),
-  dash('sports-18', '飞盘冲过回收门', 'disk', false, 0.31, 0.51, 0.70, 0.245, '飞盘飞回器材室', '回收门先收班了'),
-  jump('sports-19', '请门票去跨栏', 'ticket', false, [[0.52, 0.045, 15], [0.68, 0.036, 15]], 0.55, 35, '门票通过快速检录', '票根被栏杆扣下'),
-  lanes('sports-20', '给终点旗开路', 'flag', false, [0.26, 0.49, 0.87], '终点旗自己到岗', '终点旗归位在起点'),
-  dash('sports-21', '铃铛抢鸣闭幕', 'bell', true, 0.34, 0.54, 0.72, 0.235, '闭幕时铃终于到了', '人散了铃才赶到'),
-  jump('sports-22', '带跑鞋去跨栏', 'shoe', true, [[0.52, 0.044, 15], [0.69, 0.039, 15]], 0.55, 36, '鞋不落地也完赛', '鞋要认领栏板了'),
-  lanes('sports-23', '让进球绕过审核', 'ball', true, [0.21, 0.47, 0.86], '球绕过审核进门', '裁判退回了第二门'),
-  dash('sports-24', '让空车抢最后一秒', 'car', false, 0.33, 0.51, 0.69, 0.235, '车卡着最后一秒', '车停在领奖台门口'),
-];
+
 
 function beatWindow(state) {
   return state.window - difficulty(state) * 0.016;
@@ -455,32 +431,7 @@ function rhythm(id, title, prop, kind, events, window, winLine, loseLine, partne
   };
 }
 
-const natureGames = [
-  rhythm('nature-01', '跟着小鱼吐气泡', 'fish', 'follow', [[0.54]], 0.139, '这下跟鱼同步了', '鱼吐了个问号'),
-  rhythm('nature-02', '学春雷打拍', 'drum', 'follow', [[0.33], [0.69]], 0.123, '春雷终于有搭档', '邻居听见了抢拍'),
-  rhythm('nature-03', '叫花给雨回声', 'umbrella', 'answer', [[0.52]], 0.123, '花给小雨回了信', '小雨以为花睡了', 'plant'),
-  rhythm('nature-04', '跟左边贝壳眨眼', 'shell', 'duet', [[0.30, 0], [0.53, 1], [0.76, 0]], 0.112, '贝壳眨得很同步', '隔壁贝以为在叫它', 'fish'),
-  rhythm('nature-05', '跟花朵打招呼', 'plant', 'follow', [[0.25], [0.52], [0.81]], 0.108, '花朵准时回了礼', '有朵花皱起了瓣'),
-  rhythm('nature-06', '让乌云接太阳的话', 'star', 'answer', [[0.38], [0.75]], 0.110, '太阳收到答复了', '乌云回了个省略号', 'umbrella'),
-  rhythm('nature-07', '只听右边的蝉', 'leaf', 'duet', [[0.27, 1], [0.51, 0], [0.75, 1]], 0.107, '右蝉同意跟你合唱', '左蝉抢了话筒', 'bell', 1),
-  rhythm('nature-08', '跟上潮水收放', 'moon', 'follow', [[0.28], [0.63]], 0.108, '海边对上了拍', '脚边多了一层海'),
-  rhythm('nature-09', '接完落雨的回声', 'umbrella', 'answer', [[0.27], [0.58], [0.85]], 0.103, '雨滴掉在叶上', '有一滴跑错了叶子', 'leaf'),
-  rhythm('nature-10', '只看向日葵点头', 'plant', 'duet', [[0.23, 0], [0.45, 1], [0.67, 0], [0.89, 1]], 0.104, '向日葵跟上朝阳', '月亮误解了暗示', 'moon'),
-  rhythm('nature-11', '描出萤火的节拍', 'star', 'follow', [[0.25], [0.53], [0.81]], 0.102, '萤火点亮了小路', '草丛以为你在眨眼'),
-  rhythm('nature-12', '给蘑菇接雨', 'umbrella', 'answer', [[0.35], [0.73]], 0.099, '蘑菇及时接住雨', '帽子还在等下雨', 'hat'),
-  rhythm('nature-13', '给春雷回声', 'bolt', 'answer', [[0.28], [0.58], [0.85]], 0.100, '这场雷有了回声', '漏了一声雷的回复', 'drum'),
-  rhythm('nature-14', '只跟海浪打拍子', 'moon', 'duet', [[0.21, 1], [0.42, 0], [0.65, 1], [0.85, 0]], 0.097, '潮声没吵醒贝壳', '月亮替贝壳抢了拍', 'shell'),
-  rhythm('nature-15', '跟蝉轮唱', 'bell', 'follow', [[0.28], [0.54], [0.82]], 0.098, '树林唱成了声部', '有只蝉独唱到底'),
-  rhythm('nature-16', '看树根回应水滴', 'bottle', 'answer', [[0.33], [0.69]], 0.094, '树根收到了水', '水敲的是石头', 'plant'),
-  rhythm('nature-17', '只跟右边的潮声', 'moon', 'duet', [[0.22, 0], [0.43, 1], [0.65, 0], [0.85, 1]], 0.095, '海潮正好送信上岸', '月亮把信吹回海里', 'shell', 1),
-  rhythm('nature-18', '跟上雾珠闪光', 'cup', 'follow', [[0.27], [0.53], [0.80]], 0.095, '雾珠结成了水滴', '最早那滴蒸发了'),
-  rhythm('nature-19', '给春风回话', 'leaf', 'answer', [[0.26], [0.55], [0.84]], 0.093, '春风听到了回信', '后面那声是秋风', 'bell'),
-  rhythm('nature-20', '只同候鸟拍翅', 'flag', 'duet', [[0.19, 0], [0.40, 1], [0.62, 0], [0.84, 1]], 0.093, '候鸟找到伴飞了', '风筝被认成了候鸟', 'ticket', 1),
-  rhythm('nature-21', '描出萤火的长短拍', 'star', 'follow', [[0.22], [0.50], [0.86]], 0.090, '晚风跟上了萤火', '下一颗萤火躲开了'),
-  rhythm('nature-22', '只给雨叶打拍子', 'leaf', 'duet', [[0.19, 0], [0.39, 1], [0.62, 0], [0.83, 1]], 0.091, '叶片跟雨点合拍', '伞抢过了领唱席', 'umbrella', 0, true),
-  rhythm('nature-23', '请树梢回声', 'plant', 'answer', [[0.27], [0.54], [0.84]], 0.089, '树梢一直听得见', '最远那枝没收到', 'leaf'),
-  rhythm('nature-24', '跟鱼尾的拍子', 'fish', 'follow', [[0.23], [0.57], [0.82]], 0.089, '鱼划着同一节奏', '水花跑得比鱼快'),
-];
+
 
 function boss(id, title, winLine, loseLine, stages, variants) {
   function sequence(state) {
@@ -554,23 +505,91 @@ function boss(id, title, winLine, loseLine, stages, variants) {
   };
 }
 
-export const movementChapters = {
-  sports: {
-    focus: '走位', games: sportsGames,
-    boss: boss('boss-sports', '赛道自己办决赛', '跑道也领了金牌', '赛道选手一块退赛',
-      [sportsGames[6], sportsGames[11], sportsGames[17]], [
-        [sportsGames[0], sportsGames[2], sportsGames[1]],
-        [sportsGames[8], sportsGames[6], sportsGames[17]],
-        [sportsGames[21], sportsGames[23], sportsGames[22]],
-      ]),
-  },
-  nature: {
-    focus: '节拍', games: natureGames,
-    boss: boss('boss-nature', '给森林指挥合唱', '森林听懂了手势', '松鼠在台下抢拍',
-      [natureGames[4], natureGames[8], natureGames[21]], [
-        [natureGames[0], natureGames[2]],
-        [natureGames[4], natureGames[8], natureGames[21]],
-        [natureGames[19], natureGames[22], natureGames[23]],
-      ]),
-  },
+const dataFile = 'content/games/movement.json';
+const movementBuilders = {
+  'move-jump': ({ id, title, prop, params, winLine, loseLine }) =>
+    jump(id, title, prop, params.reverse, params.hurdles, params.air, params.peak, winLine, loseLine),
+  'move-dash': ({ id, title, prop, params, winLine, loseLine }) =>
+    dash(id, title, prop, params.reverse, params.stripStart, params.stripEnd, params.closeAt, params.power, winLine, loseLine),
+  'move-lanes': ({ id, title, prop, params, winLine, loseLine }) =>
+    lanes(id, title, prop, params.reverse, params.gates, winLine, loseLine, params.mastery),
+  ...Object.fromEntries(['follow', 'answer', 'duet'].map(kind => [
+    `beat-${kind}`,
+    ({ id, title, prop, params, winLine, loseLine }) => rhythm(id, title, prop, kind,
+      params.events, params.window, winLine, loseLine, params.partner, params.targetSide, params.mastery),
+  ])),
 };
+
+function invalidConfig(id, reason) {
+  throw new Error(`[${dataFile}:${id || '<missing id>'}] ${reason}`);
+}
+
+function configString(value, field, id) {
+  if (typeof value !== 'string' || !value) invalidConfig(id, `${field} must be a non-empty string`);
+}
+
+function buildMovementGame(definition, ids) {
+  if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+    invalidConfig('', 'game definition must be an object');
+  }
+  const { id, type, params } = definition;
+  for (const field of ['id', 'type', 'prop', 'title', 'winLine', 'loseLine']) configString(definition[field], field, id);
+  if (ids.has(id)) invalidConfig(id, 'duplicate game ID');
+  const build = movementBuilders[type];
+  if (typeof build !== 'function') invalidConfig(id, `unknown mechanism ${type}`);
+  if (!params || typeof params !== 'object' || Array.isArray(params)) invalidConfig(id, 'params must be an object');
+  let game;
+  try {
+    game = build(definition);
+  } catch (error) {
+    invalidConfig(id, `invalid ${type} parameters: ${error.message}`);
+  }
+  ids.add(id);
+  return game;
+}
+
+function stageReferences(ids, games, bossId, field) {
+  if (!Array.isArray(ids) || ids.length === 0) invalidConfig(bossId, `${field} must be a non-empty array of game IDs`);
+  return ids.map(id => {
+    const game = games.get(id);
+    if (!game) invalidConfig(bossId, `${field} references missing game ${String(id)}`);
+    return game;
+  });
+}
+
+// Only definitions live in JSON. The existing factories, drawing functions,
+// difficulty transforms and boss sequencing above keep their original code.
+export function createMovementChapters(data = gameData.movement) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) invalidConfig('', 'movement data must be an object');
+  const ids = new Set();
+  return Object.fromEntries(Object.entries(data).map(([chapterId, definition]) => {
+    if (!definition || typeof definition !== 'object' || Array.isArray(definition)) invalidConfig(chapterId, 'chapter must be an object');
+    configString(definition.focus, 'focus', chapterId);
+    if (!Array.isArray(definition.games)) invalidConfig(chapterId, 'games must be an array');
+    if (definition.sprintOnly !== undefined && !Array.isArray(definition.sprintOnly)) invalidConfig(chapterId, 'sprintOnly must be an array');
+    const games = definition.games.map(game => buildMovementGame(game, ids));
+    const sprintOnly = (definition.sprintOnly || []).map(game => buildMovementGame(game, ids));
+    const byId = new Map([...games, ...sprintOnly].map(game => [game.id, game]));
+    const specification = definition.boss;
+    if (!specification || typeof specification !== 'object') invalidConfig(chapterId, 'boss must be an object');
+    for (const field of ['id', 'title', 'winLine', 'loseLine']) configString(specification[field], `boss.${field}`, specification.id);
+    if (ids.has(specification.id)) invalidConfig(specification.id, 'duplicate boss ID');
+    ids.add(specification.id);
+    const stages = stageReferences(specification.stages, byId, specification.id, 'stages');
+    if (specification.variants !== undefined && !Array.isArray(specification.variants)) invalidConfig(specification.id, 'variants must be an array');
+    const variants = (specification.variants || []).map((group, index) =>
+      stageReferences(group, byId, specification.id, `variants[${index}]`));
+    const chapter = {
+      focus: definition.focus, games, sprintOnly,
+      boss: boss(specification.id, specification.title, specification.winLine, specification.loseLine, stages, variants),
+    };
+    for (const field of ['minDuration', 'bossMinDuration']) {
+      if (definition[field] === undefined) continue;
+      if (!Number.isFinite(definition[field]) || definition[field] <= 0) invalidConfig(chapterId, `${field} must be a positive number`);
+      chapter[field] = definition[field];
+    }
+    return [chapterId, chapter];
+  }));
+}
+
+export const movementChapters = createMovementChapters();

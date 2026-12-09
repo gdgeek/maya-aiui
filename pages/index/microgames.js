@@ -301,9 +301,10 @@ const bridge = {
   loseLine: '它已经下班了',
   create(random, profile) {
     const count = profile ? profile.tier + 1 : 1;
+    const shift = profile?.tier === 0 && profile.roundSeed !== undefined ? randomBetween(random, -0.035, 0.035) : 0;
     const windows = Array.from({ length: count }, () => ({
-      ready: profile?.tier === 0 ? 0.24 : randomBetween(random, 0.24, 0.38),
-      deadline: profile?.tier === 0 ? 0.86 : randomBetween(random, 0.70, 0.83),
+      ready: profile?.tier === 0 ? 0.24 + shift : randomBetween(random, 0.24, 0.38),
+      deadline: profile?.tier === 0 ? 0.86 + shift : randomBetween(random, 0.70, 0.83),
     }));
     return { ...windows[0], windows, completed: 0 };
   },
@@ -452,7 +453,11 @@ export const boss = {
   loseLine: '上线失败，客户催更',
   create(random, profile) {
     const form = profile?.tier;
-    if (form === 0) return { centers: [0.29, 0.70], completed: 0, width: 0.112 };
+    if (form === 0) {
+      const centers = profile.roundSeed === undefined ? [0.29, 0.70]
+        : [0.29, 0.70].map(center => center + randomBetween(random, -0.035, 0.035));
+      return { centers, completed: 0, width: 0.112 };
+    }
     if (form === 2) return {
       centers: [0.18, 0.39, 0.60, 0.81].map(center => center + randomBetween(random, -0.02, 0.02)),
       completed: 0, width: 0.055,

@@ -34,6 +34,14 @@ async function loadGame({ client, scores, identity, localStorage, wx, clock, req
   return page;
 }
 
+async function startWithoutIntro(page) {
+  // These fixtures exercise the game once startup data is available. Intro
+  // timing and the Continue gate are tested independently. Set this before
+  // onReady so that even a synchronous startup outcome reaches the menu.
+  page.startupIntro.finished = true;
+  await page.onReady();
+}
+
 test('completed cloud sprints retain their score and successful upload when excluded from ranking', async t => {
   for (const rank of [null, 0, '3', 1.5, Number.MAX_SAFE_INTEGER + 1, 3]) {
     await t.test(`rank ${String(rank)} (${typeof rank})`, async () => {
@@ -48,13 +56,16 @@ test('completed cloud sprints retain their score and successful upload when excl
           const route = new URL(url).pathname;
           if (route.endsWith('/result')) requests.push(JSON.parse(options.body));
           return { ok: true, status: 200, json: async () => route.endsWith('/result')
-            ? { runId: 'completed-run', score: 10, bestScore: 20, rank } : { runId: 'completed-run' } };
+            ? { runId: 'completed-run', score: 10, bestScore: 20, rank }
+            : route.endsWith('/runs') ? { runId: 'completed-run' } : { items: [], me: null } };
         } });
-      client.acceptSession({ origin, accessToken: 'test-token', expiresAt: '2035-01-01T00:00:00Z',
-        user: { id: 'test-user', phoneVerified: true } });
       const scores = createScoreSession(client, () => time);
       const page = await loadGame({ client, scores });
-      await page.startSprint(0);
+      // This fixture starts after device confirmation and skips the intro.
+      client.acceptSession({ origin, accessToken: 'test-token', expiresAt: '2035-01-01T00:00:00Z',
+        deviceBound: true, agentDeviceId: 'cid_completed-cloud-sprint', user: { id: 'test-user', phoneVerified: true } });
+      assert.equal(await scores.preload(), true);
+      page.playPress(0);
       page.scoring = { points: 10, attempted: 12, cleared: 10, maxCombo: 6, perfects: 2 };
       page.sprintSplits = Array.from({ length: 12 }, (_, index) => Math.min(index + 1, 10));
       page.lives = 0;
@@ -111,7 +122,7 @@ test('starting offline during a device bearer check ignores its late response', 
     return new Promise(resolve => { finishCheck = resolve; });
   });
   const page = await loadGame({ client, scores: { reset() {},
-    begin() { assert.fail('the cached bearer is still being verified'); } }, identity: () => 'cid_old-device' });
+    beginPrepared() { assert.fail('the cached bearer is still being verified'); } }, identity: () => 'cid_old-device' });
   page.context = {};
   const recovery = page.restoreDeviceSession();
   page.showHome(0);
@@ -141,7 +152,7 @@ test('switching to a different device ID clears the former local identity and qu
 
 test('an unavailable device ID leaves the cached account private and permits an offline run', async () => {
   const client = cachedDeviceClient(confirmedDevice);
-  const page = await loadGame({ client, scores: { reset() {}, begin() { assert.fail('cannot start a ranked run'); } },
+  const page = await loadGame({ client, scores: { reset() {}, beginPrepared() { assert.fail('cannot start a ranked run'); } },
     identity: () => { throw new Error('device identity unavailable'); } });
   page.context = {};
   await page.restoreDeviceSession();
@@ -242,6 +253,12 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
   const fetcher = async (url, options) => {
     const path = new URL(url).pathname;
     requests.push({ path, method: options.method, bearer: options.headers.Authorization });
+    const window = { start: new Date(Date.now() - 86400000).toISOString(),
+      end: new Date(Date.now() + 86400000).toISOString() };
+    const board = { period: 'week', items: [], me: null, window };
+    if (path === '/api/v1/leaderboard' && !options.headers.Authorization) {
+      return { ok: true, status: 200, json: async () => board };
+    }
     if (path === '/api/v1/bindings/device/claim') {
       assert.equal(options.method, 'POST');
       assert.deepEqual(JSON.parse(options.body), { ticket: 'a'.repeat(64), agentDeviceId });
@@ -251,12 +268,11 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
     assert.equal(options.headers.Authorization, 'Bearer ' + credential.accessToken);
     if (!bound) return { ok: false, status: 401,
       json: async () => ({ error: { code: 'LOGIN_REQUIRED', message: '该设备凭证已被小程序解绑撤销' } }) };
-    const window = { start: new Date(Date.now() - 86400000).toISOString(),
-      end: new Date(Date.now() + 86400000).toISOString() };
     const responses = {
       '/api/v1/me': { user, deviceBound: true, rokidBound: false, bound: true },
-      '/api/v1/leaderboard': { period: 'week', items: [], me: null, window },
+      '/api/v1/leaderboard': board,
       '/api/v1/games/leqi-manufacturing/campaign': { revision: 0, state: null, mutationId: null },
+      '/api/v1/games/leqi-manufacturing/runs': { runId: 'restart-prepared-run' },
     };
     assert.ok(Object.hasOwn(responses, path), 'a device ID must not call an anonymous login endpoint');
     return { ok: true, status: 200, json: async () => responses[path] };
@@ -264,14 +280,11 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
   const freshClient = () => createGameClient({ origin, storage, fetcher });
   const firstClient = freshClient();
   firstClient.acceptSession(await firstClient.claim(origin + '/bind?ticket=' + 'a'.repeat(64), agentDeviceId));
-  const pending = { owner: user.id + ':' + credential.accessToken, runId: 'queued-before-restart',
-    result: { score: 1, attempted: 1, cleared: 1, bossCleared: 0, maxCombo: 1, perfects: 0, durationMs: 1000 } };
-  firstClient.savePending(pending);
   const boot = async client => {
     const page = await loadGame({ client, scores: createScoreSession(client), localStorage: storage,
       identity: () => agentDeviceId, wx: { createCanvasContext: () => ({}) } });
     assert.equal(client.session(), null, 'every Page.onLoad locks an existing device session');
-    await page.onReady();
+    await startWithoutIntro(page);
     return page;
   };
   const checks = () => requests.filter(request => request.path === '/api/v1/me').length;
@@ -280,7 +293,6 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
   assert.equal(first.data.showBinding, false);
   assert.equal(first.data.action, '冲分模式');
   assert.equal(firstClient.session().accessToken, credential.accessToken);
-  assert.deepEqual(firstClient.pending(), pending);
   assert.equal(checks(), 1);
   for (let resume = 0; resume < 2; resume++) {
     const before = checks();
@@ -288,20 +300,26 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(checks(), before + 1, 'every return to the home validates the bearer again');
     assert.equal(first.data.showBinding, false);
-    assert.deepEqual(firstClient.pending(), pending);
   }
+  const pending = { owner: user.id + ':' + credential.accessToken, runId: 'queued-before-restart',
+    result: { score: 1, attempted: 1, cleared: 1, bossCleared: 0, maxCombo: 1, perfects: 0, durationMs: 1000 } };
+  firstClient.savePending(pending);
   first.onUnload();
 
   // The mini program changes server state only. The next process still has
   // the old token and queue in the same persistent storage until /me rejects it.
   bound = false;
   assert.ok(entries.has('leqi-device-session-v1'));
+  assert.deepEqual(JSON.parse(entries.get('leqi-pending-result-v1')), pending);
+  const beforeSecondLaunch = requests.length;
   const secondClient = freshClient();
   const second = await boot(secondClient);
   assert.equal(checks(), 4);
   assert.equal(secondClient.storedSession(), null);
   assert.equal(secondClient.pending(), null);
   assert.equal(entries.has('leqi-pending-result-v1'), false);
+  assert.ok(requests.slice(beforeSecondLaunch).every(({ method }) => method === 'GET'),
+    'a revoked credential must not upload the queued result or request a grant');
   assert.equal(second.data.showBinding, true);
   assert.equal(second.data.accountAvailable, true);
   assert.equal(second.data.action, '单机开局');
@@ -310,7 +328,9 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
   const beforeThirdLaunch = requests.length;
   const thirdClient = freshClient();
   const third = await boot(thirdClient);
-  assert.equal(requests.length, beforeThirdLaunch, 'the third launch has no bearer and cannot recover by device ID');
+  assert.deepEqual(requests.slice(beforeThirdLaunch),
+    [{ path: '/api/v1/leaderboard', method: 'GET', bearer: undefined }],
+    'the third launch only checks public connectivity and never restores the revoked account from the device ID');
   assert.equal(thirdClient.session(), null);
   assert.equal(third.data.showBinding, true);
   assert.equal(third.data.accountAvailable, true);
@@ -440,25 +460,69 @@ test('an unbound result resets its highlight after cancelling a scan or returnin
 
 test('a bound result keeps a single retry action', async () => {
   const current = { accessToken: 'token', user: { id: '1' } };
-  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null } });
+  const page = await loadGame({ client: { session: () => current }, scores: {
+    reset() {}, active: () => null, beginPrepared: () => false, preload: async () => false,
+  } });
   await page.startSprint(0);
   page.showSprintResult(1000, 'defeat');
   assert.equal(page.data.showBinding, false);
   assert.equal(page.data.action, '单击再来一局');
 });
 
-test('rapid repeated start presses allocate only one run while the network is pending', async () => {
-  let resolveStart, started = 0;
-  const user = { user: { id: '1' }, accessToken: 'token' };
-  const scores = { reset() {}, active: () => null,
-    begin: () => { started++; return new Promise(resolve => { resolveStart = resolve; }); } };
-  const page = await loadGame({ client: { session: () => user }, scores });
-  const first = page.startSprint(0);
-  await page.startSprint(1);
-  assert.equal(started, 1);
-  resolveStart(true);
-  await first;
+test('an offline home and result keep binding visibly disabled and let the player start locally', async () => {
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+    wx: { navigateTo() { assert.fail('binding is unavailable while offline'); } } });
+  page.context = {};
+  page.offline = true;
+  page.loadStartup = () => assert.fail('the disabled binding option must not trigger a network retry');
+  const checkBinding = () => {
+    assert.equal(page.data.secondaryLabel, '绑定微信');
+    assert.equal(page.data.secondaryAction, 'bind-disabled');
+    assert.equal(page.data.secondaryDisabled, true);
+    page.pressSecondary();
+  };
+  page.showHome(0);
+  checkBinding();
+  page.playPress(0);
+  assert.equal(page.phase, 'cue');
+  page.showSprintResult(1000, 'defeat');
+  checkBinding();
+  page.playPress(2000);
+  assert.equal(page.phase, 'cue');
+});
+
+test('rapid start presses play locally without waiting for a pending grant, used only by the next run', async () => {
+  let resolveGrant;
+  const requests = [];
+  const user = { user: { id: '1', phoneVerified: true }, deviceBound: true, accessToken: 'token' };
+  const client = {
+    session: () => user,
+    flushPending: async () => null,
+    request: (path, options) => {
+      requests.push([path, options.method]);
+      return new Promise(resolve => { resolveGrant = resolve; });
+    },
+  };
+  const scores = createScoreSession(client);
+  const page = await loadGame({ client, scores });
+  const grant = scores.preload();
+  await Promise.resolve();
+  page.playPress(0);
+  assert.equal(page.phase, 'cue', 'pressing start enters the first round synchronously');
+  assert.equal(page.cloudMessage, '本局仅保存本地');
+  assert.equal(page.data.networkTitle, '');
+  const serial = page.resultSerial;
+  page.playPress(1);
+  assert.equal(page.resultSerial, serial);
+  assert.deepEqual(requests, [['/games/leqi-manufacturing/runs', 'POST']]);
+  resolveGrant({ runId: 'next-run' });
+  assert.equal(await grant, true);
+  assert.equal(scores.active(), null);
+  page.showSprintResult(1000, 'defeat');
+  page.playPress(2000);
+  assert.equal(scores.active().runId, 'next-run');
   assert.equal(page.order.length, 12);
+  assert.equal(requests.length, 1);
 });
 
 test('double-click opens help, help requires a long hold to return home, and home keeps double-click exit', async () => {
@@ -946,7 +1010,7 @@ test('an expired or canceled intent cannot reenter an outstanding native request
 });
 
 test('starting another flow or unloading cancels the queued exit retry and ignores late callbacks', async t => {
-  for (const action of ['startSprint', 'enterBlock', 'openAccount', 'showHelp', 'onUnload']) {
+  for (const action of ['startSprint', 'enterCampaignStage', 'openAccount', 'showHelp', 'onUnload']) {
     await t.test(action, async () => {
       const { page, timers, requests } = await exitPage();
       page.exitGame();
@@ -1035,7 +1099,7 @@ test('coaching identifies the missed game from this run rather than the default 
   assert.equal(page.data.prompt, `失手 · ${missed.title}`);
 });
 
-async function rankedGame({ failResults = 0, revoked = false } = {}) {
+async function rankedGame({ failResults = 0, revoked = false, resultGate = null } = {}) {
   const entries = new Map(), requests = [];
   let time = Date.parse('2026-12-08'), runs = 0;
   const origin = 'https://game.example.test';
@@ -1044,17 +1108,21 @@ async function rankedGame({ failResults = 0, revoked = false } = {}) {
     fetcher: async (url, options) => {
       const path = new URL(url).pathname, body = options.body ? JSON.parse(options.body) : null;
       requests.push({ path, body });
+      if (path.endsWith('/leaderboard')) return { ok: true, status: 200, json: async () => ({ items: [], me: null }) };
       if (path.endsWith('/result') && revoked) return { ok: false, status: 401,
         json: async () => ({ error: { code: 'LOGIN_REQUIRED', message: '请重新扫码绑定' } }) };
       if (path.endsWith('/result') && failResults-- > 0) throw new TypeError('network lost');
+      if (path.endsWith('/result') && resultGate) await resultGate;
       return { ok: true, status: 200, json: async () => path.endsWith('/result')
         ? { runId: path.split('/').at(-2), score: body.score, bestScore: body.score, rank: 1 }
         : { runId: 'run-' + ++runs } };
     } });
-  client.acceptSession({ origin, accessToken: 'full-run-token', expiresAt: '2035-01-01T00:00:00Z', user: { id: 'full-run-user', phoneVerified: true } });
   const scores = createScoreSession(client, () => time);
   const page = await loadGame({ client, scores });
-  await page.startSprint(0);
+  client.acceptSession({ origin, accessToken: 'full-run-token', expiresAt: '2035-01-01T00:00:00Z',
+    deviceBound: true, agentDeviceId: 'cid_full-run', user: { id: 'full-run-user', phoneVerified: true } });
+  assert.equal(await scores.preload(), true);
+  page.playPress(0);
   function round(hit = true, { boss = page.roundIndex === 11, mastery = true, legacyPerfect = false } = {}) {
     time += 2000;
     page.phase = 'playing'; page.phaseAt = time - 500; page.duration = 1000;
@@ -1104,25 +1172,57 @@ test('a revoked upload restores the two-option result menu after the server clea
 });
 
 test('binding after a local result never uploads the finished local score and only ranks the next fresh run', async () => {
-  let current = null, begins = 0;
-  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null,
-    begin(scoring) { begins++; assert.equal(scoring.points, 0); assert.equal(scoring.attempted, 0); return true; },
-    finish() { assert.fail('a completed local run must not become an uploaded run'); } } });
-  await page.startSprint(0);
-  page.context = {};
+  const entries = new Map(), requests = [];
+  const storage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value),
+    removeItem: key => entries.delete(key) };
+  const origin = 'https://game.example.test', agentDeviceId = 'cid_new-binding';
+  const user = { id: 'new-user', phoneVerified: true };
+  const runRoute = '/api/v1/games/leqi-manufacturing/runs';
+  const client = createGameClient({ origin, storage, fetcher: async (url, options) => {
+    const path = new URL(url).pathname;
+    requests.push(path);
+    assert.equal(options.headers.Authorization,
+      path === '/api/v1/leaderboard' && !client.storedSession() ? undefined : 'Bearer new-token');
+    const window = { start: new Date(Date.now() - 86_400_000).toISOString(),
+      end: new Date(Date.now() + 86_400_000).toISOString() };
+    const response = {
+      '/api/v1/me': { user, deviceBound: true },
+      '/api/v1/games/leqi-manufacturing/campaign': { revision: 0, state: null, mutationId: null },
+      '/api/v1/leaderboard': { period: 'week', items: [], me: null, window },
+      [runRoute]: { runId: 'first-bound-run' },
+    }[path];
+    assert.ok(response, 'the completed local run must never be uploaded');
+    return { ok: true, status: 200, json: async () => response };
+  } });
+  const scores = createScoreSession(client);
+  const page = await loadGame({ client, scores, localStorage: storage,
+    identity: () => agentDeviceId, wx: { createCanvasContext: () => ({}) } });
+  await startWithoutIntro(page);
+  const unboundStartupReads = requests.slice();
+  assert.deepEqual(unboundStartupReads, ['/api/v1/leaderboard']);
+  page.playPress(0);
   page.scoring.points = 2;
   page.sprintSplits = [1, 2];
   page.showSprintResult(1000, 'defeat');
   assert.equal(page.data.showBinding, true);
+  assert.deepEqual(requests, unboundStartupReads, 'starting and finishing the local run causes no server write');
   page.onHide();
-  current = { accessToken: 'new-token', deviceBound: true, user: { id: 'new-user' } };
+  client.acceptSession({ origin, accessToken: 'new-token', deviceBound: true, agentDeviceId,
+    expiresAt: '2035-01-01T00:00:00Z', user });
   page.onShow();
+  await flushScore();
+  assert.equal(page.phase, 'ready');
   assert.equal(page.data.showBinding, false);
-  assert.equal(begins, 0);
-  await page.startSprint(2000);
-  assert.equal(begins, 1);
+  assert.equal(scores.active(), null);
+  assert.equal(requests.filter(path => path === runRoute).length, 1);
+  page.playPress(2000);
+  assert.equal(scores.active().runId, 'first-bound-run');
+  assert.equal(page.cloudMessage, '本局计入排行榜');
   assert.equal(page.scoring.points, 0);
+  assert.equal(page.scoring.attempted, 0);
   assert.equal(page.sprintUserId, 'new-user');
+  page.onUnload();
+  assert.equal(requests.filter(path => path.endsWith('/result')).length, 0);
 });
 
 test('all 12/24/36-round milestones stay in the same cloud run and only the final HUD total is submitted', async () => {
@@ -1200,7 +1300,8 @@ test('normal exit queues an exact whole-run retry on upload failure without crea
   const sent = resultRequests(game); assert.equal(sent.length, 2); assert.deepEqual(sent[0], sent[1]);
   const { durationMs, ...body } = sent[1].body; assert.deepEqual(body, expected); assert.equal(game.client.pending(), null);
   const local = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null,
-    begin() { assert.fail('an offline run must not create cloud history'); }, finish() { assert.fail('an offline run must not upload'); } } });
+    beginPrepared() { assert.fail('an offline run must not create cloud history'); },
+    finish() { assert.fail('an offline run must not upload'); } } });
   await local.startSprint(0); local.scoring = { ...game.page.scoring }; local.onUnload();
 });
 
@@ -1209,7 +1310,7 @@ test('a new run starts from zero with a fresh ID rather than accumulating the pr
   for (let index = 0; index < 13; index++) game.round();
   game.page.lives = 1; game.round(false, { boss: false }); await flushScore();
   const old = resultRequests(game)[0]; assert.ok(old.body.score > 0);
-  await game.page.startSprint(20000);
+  game.page.playPress(20000);
   assert.equal(game.scores.active().runId, 'run-2'); assert.equal(game.page.scoring.points, 0); assert.equal(game.page.scoring.attempted, 0);
   game.page.lives = 1; game.round(false, { boss: false }); await flushScore();
   const sent = resultRequests(game); assert.equal(sent.length, 2);
@@ -1217,31 +1318,55 @@ test('a new run starts from zero with a fresh ID rather than accumulating the pr
   assert.equal(sent[1].body.score, 0); assert.equal(sent[1].body.attempted, 1); assert.equal(sent[0].body.score, old.body.score);
 });
 
-test('an empty cloud start has no submitted score and campaign progress stays entirely local', async () => {
+test('restarting while an upload is in flight starts locally and leaves the previous score intact', async () => {
+  let finishUpload;
+  const resultGate = new Promise(resolve => { finishUpload = resolve; });
+  const game = await rankedGame({ resultGate });
+  try {
+    game.round();
+    game.page.lives = 1;
+    game.round(false, { boss: false });
+    const pending = game.client.pending();
+    assert.equal(pending.runId, 'run-1');
+    assert.equal(pending.result.score, 1);
+    game.page.playPress(20_000);
+    assert.equal(game.page.phase, 'cue');
+    assert.equal(game.page.cloudMessage, '本局仅保存本地');
+    assert.equal(game.scores.active(), null);
+    assert.deepEqual(game.client.pending(), pending);
+  } finally {
+    finishUpload();
+    await flushScore();
+  }
+  assert.equal(resultRequests(game).length, 1);
+  assert.equal(game.client.pending(), null);
+  assert.equal(game.scores.active(), null, 'a late success must not promote the local run');
+  assert.equal(game.page.cloudMessage, '本局仅保存本地', 'the receipt belongs to the previous run');
+});
+
+test('an empty cloud start has no submitted score and a campaign stage does not use a ranked run', async () => {
   const game = await rankedGame(); game.page.onUnload(); await flushScore();
   assert.equal(resultRequests(game).length, 0);
   const localCampaign = await loadGame({ client: { session: () => ({ accessToken: 'campaign-token', user: { id: 'campaign-user' } }) },
     scores: { reset() {}, active() { assert.fail('campaign must not inspect a ranked attempt'); },
-      begin() { assert.fail('campaign must not start a cloud attempt'); }, finish() { assert.fail('campaign must not submit a score'); } } });
-  localCampaign.enterBlock(0); assert.equal(localCampaign.mode, 'campaign');
+      beginPrepared() { assert.fail('campaign must not start a cloud attempt'); },
+      finish() { assert.fail('campaign must not submit a score'); } } });
+  localCampaign.enterCampaignStage(0); assert.equal(localCampaign.mode, 'campaign');
   localCampaign.scoring = { points: 45, attempted: 50, cleared: 45, perfects: 20, maxCombo: 30 };
   localCampaign.onUnload();
 });
 
-test('legacy campaign checkpoints convert weighted points to cleared rounds while preserving position and counters', async () => {
+test('the campaign leaves anonymous legacy progress untouched and starts the new course at its first stage', async () => {
   const raw = { seed: 1, loop: 1, chapter: 0, offset: 6, lives: 3, score: 1280,
     scoring: { points: 1280, attempted: 12, cleared: 10, combo: 0, maxCombo: 6, perfects: 2 } };
   const entries = new Map([['leqi-campaign-v2', JSON.stringify(raw)]]);
   const localStorage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) };
   const options = { client: { session: () => null }, scores: { reset() {} }, localStorage };
   const page = await loadGame(options);
-  assert.equal(page.checkpoint.offset, 6); assert.equal(page.checkpoint.lives, 3); assert.equal(page.checkpoint.score, 10);
-  assert.deepEqual(page.checkpoint.scoring, { ...raw.scoring, points: 10, bossCleared: 0 });
-  assert.equal(page.checkpoint.scoreRule, 'cleared-boss-v1');
-  const reloaded = await loadGame(options); assert.deepEqual(reloaded.checkpoint, page.checkpoint);
-  const malformed = { ...raw, scoreRule: 'cleared-boss-v1', score: 500, scoring: { ...raw.scoring, points: 500 } };
-  entries.set('leqi-campaign-v2', JSON.stringify(malformed));
-  const invalid = await loadGame(options); assert.equal(invalid.checkpoint.score, 0); assert.equal(invalid.checkpoint.scoring.attempted, 0);
+  assert.equal(page.checkpoint.offset, 0);
+  assert.equal(page.checkpoint.lives, 4);
+  assert.equal(page.checkpoint.scoring.attempted, 0);
+  assert.deepEqual(JSON.parse(entries.get('leqi-campaign-v2')), raw);
 });
 
 test('passing a real 11-microgame block shows one point per microgame and three for the boss in HUD and payload', async () => {

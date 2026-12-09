@@ -37,16 +37,30 @@ async function loadHelpGame({ bound = true, height = 200, CanvasType, asyncView 
     removeItem: key => entries.delete(key) };
   const current = bound ? { accessToken: 'help-token', deviceBound: true,
     agentDeviceId: 'cid_help-device', user: { id: 'help-player', nickname: '玩法图玩家', phoneVerified: true } } : null;
-  const client = { session: () => current, storedSession: () => current, configured: () => false, lockLinkedSession() {} };
+  const currentTime = Date.now();
+  const client = {
+    session: () => current, storedSession: () => current, configured: () => true, lockLinkedSession() {},
+    confirmDeviceSession: async () => current,
+    leaderboard: async () => ({ period: 'week', me: null, window: {
+      start: new Date(currentTime - 86_400_000).toISOString(),
+      end: new Date(currentTime + 86_400_000).toISOString(),
+    } }),
+    async request(path) {
+      assert.equal(path, '/games/leqi-manufacturing/campaign');
+      return { revision: 0, state: null, mutationId: null };
+    },
+  };
   const music = Object.fromEntries(['setTrack', 'resume', 'pause', 'unlock', 'destroy', 'setSpeaking']
     .map(name => [name, () => {}]));
-  const scores = { reset() {}, active: () => null, begin: async () => true, finish: async () => null };
+  const scores = { reset() {}, active: () => null, beginPrepared: () => true,
+    preload: async () => true, finish: async () => null };
   const announcer = { say: async () => true, cancel() {}, destroy() {} };
   const names = [], values = [];
   for (const match of script.matchAll(/import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"];?/g)) {
     const module = await import(new URL(match[2], file));
     for (const name of match[1].split(',').map(value => value.trim())) {
-      const overrides = { gameClient: client, createScoreSession: () => scores,
+      const overrides = { gameClient: client, getAgentDeviceId: () => current?.agentDeviceId,
+        createScoreSession: () => scores,
         createMusicPlayer: () => music, createAnnouncer: () => announcer,
         createWeeklyRankHeader: (gameClient, options) => {
           rankChanged = options.onChange;
@@ -79,7 +93,8 @@ async function loadHelpGame({ bound = true, height = 200, CanvasType, asyncView 
   } };
   page.onLoad({});
   page.visible = true;
-  page.onReady();
+  page.startupIntro.finished = true;
+  await page.onReady();
   await page.startSprint(time);
   function commitNextView() {
     const commit = viewCommits.shift();
@@ -364,7 +379,7 @@ test('non-game phases use general help rather than drawing a stale round, then c
   assert.equal(page.data.title, '操作说明');
   assert.equal(page.data.action, '');
   assert.equal(page.data.helpSingleHint, '单击继续本局');
-  page.returnToStart();
+  await page.returnToStart();
   assert.equal(page.phase, 'ready');
   assert.equal(page.data.helpSingleHint, '');
   assert.equal(page.data.playerNickname, '玩法图玩家');
@@ -384,14 +399,15 @@ test('a native Canvas buffer composes the real game and HUD offscreen before one
     getContext(kind) { assert.equal(kind, '2d'); return this.context; }
   }
   const { page, context, canvasCalls, viewport } = await loadHelpGame({ CanvasType: FrameCanvas });
-  assert.equal(buffers.length, 1);
-  assert.equal(page.frameCanvas, buffers[0]);
+  const buffer = buffers.at(-1);
+  const allocations = buffers.length;
+  assert.equal(page.frameCanvas, buffer);
   const draws = observeDraw(page, offscreenCalls);
   for (const time of [200, 500, 800]) {
     canvasCalls.length = 0;
     offscreenCalls.length = 0;
     page.paint(time);
-    assert.equal(draws.at(-1).ctx, buffers[0].context, 'the real current game draws into the offscreen context');
+    assert.equal(draws.at(-1).ctx, buffer.context, 'the real current game draws into the offscreen context');
     assert.equal(draws.at(-1).state, page.roundState);
     const finishedGame = offscreenCalls.findIndex(call => call.method === 'gameDrawComplete');
     assert.ok(offscreenCalls.some((call, index) => index > finishedGame
@@ -400,17 +416,19 @@ test('a native Canvas buffer composes the real game and HUD offscreen before one
     assert.deepEqual(canvasCalls.filter(call => call.method !== 'set').map(call => call.method),
       ['setTransform', 'drawImage', 'flush']);
     const image = canvasCalls.find(call => call.method === 'drawImage');
-    assert.deepEqual(image.args, [buffers[0], 0, 0]);
+    assert.deepEqual(image.args, [buffer, 0, 0]);
+    assert.equal(buffers.length, allocations, 'frames of the same size reuse the existing buffer');
     assert.equal(context, page.context);
   }
   viewport.innerHeight = 150;
   page.syncIdentityHeader(true);
   canvasCalls.length = 0;
   page.paint(1000);
-  assert.equal(buffers.length, 2, 'a changed viewport recreates the buffer at its actual pixel dimensions');
-  assert.equal(buffers[1].width, page.data.stageCanvasWidth);
-  assert.equal(buffers[1].height, page.data.stageCanvasHeight);
-  assert.deepEqual(canvasCalls.find(call => call.method === 'drawImage').args, [buffers[1], 0, 0]);
+  const resizedBuffer = buffers.at(-1);
+  assert.equal(buffers.length, allocations + 1, 'a changed viewport recreates the buffer at its actual pixel dimensions');
+  assert.equal(resizedBuffer.width, page.data.stageCanvasWidth);
+  assert.equal(resizedBuffer.height, page.data.stageCanvasHeight);
+  assert.deepEqual(canvasCalls.find(call => call.method === 'drawImage').args, [resizedBuffer, 0, 0]);
   page.onUnload();
   assert.equal(page.frameCanvas, null);
   assert.equal(page.frameContext, null);
@@ -571,7 +589,7 @@ test('returning home cancels the help render loop and its next frame no longer d
   const helpFrame = page.frame;
   assert.ok(Number.isInteger(helpFrame));
   const helpDraws = draws.length;
-  page.returnToStart();
+  await page.returnToStart();
   commitAllViews();
   assert.equal(page.phase, 'ready');
   assert.equal(page.helpReturn, null);

@@ -1,14 +1,14 @@
 import { chapters } from './catalog.js';
-import { sprint, sprintProfile } from './sprint.js';
+import { sprint, sprintPool, sprintProfile } from './sprint.js';
 import { roundRandom } from './round-order.js';
 import { sprintPracticeGames } from './sprint-lessons.js';
 
 const blockSize = sprint.games.length;
 const normalFloor = 2650;
 const bossFloor = 8700;
-const deck = chapters.flatMap(chapter => chapter.games);
+const deck = chapters.flatMap(sprintPool);
 const owners = new Map(chapters.flatMap(chapter =>
-  [...chapter.games, chapter.boss].map(game => [game.id, chapter])));
+  [...sprintPool(chapter), chapter.boss].map(game => [game.id, chapter])));
 const family = game => owners.get(game?.id)?.focus;
 const opener = new Set(sprint.games.map(game => game.id));
 const returnSlots = [2, 5, 8];
@@ -202,9 +202,4 @@ export function sprintBlockProfile(blockIndex, roundIndex, game, isBoss) {
     : repeated ? blockIndex === 3 ? 2 : 1
       : Math.min(2, slot.bagIndex + Math.floor((slot.offset + normalBefore) / deck.length));
   return { duration, difficulty: tier / 2, tier };
-}
-
-export function sprintBlockVariant(blockIndex, seed = 0) {
-  requireBlockIndex(blockIndex);
-  return blockIndex === 0 ? sprint.id : `${sprint.id}:${blockIndex}:${seed}`;
 }

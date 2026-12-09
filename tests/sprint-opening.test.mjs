@@ -3,14 +3,14 @@ import test from 'node:test';
 import { chapters, stageCount } from '../pages/index/catalog.js';
 import { roundRandom } from '../pages/index/round-order.js';
 import { sprint, sprintProfile } from '../pages/index/sprint.js';
-import { getSprintBlock, sprintBlockProfile, sprintBlockVariant } from '../pages/index/sprint-course.js';
+import { getSprintBlock, sprintBlockProfile } from '../pages/index/sprint-course.js';
 
-const openingRound = id => {
+const openingRound = (id, roundSeed = 0) => {
   const index = sprint.rounds.findIndex(game => game.id === id);
   assert.notEqual(index, -1, id);
   const game = sprint.rounds[index];
-  const profile = sprintProfile(index, game === sprint.boss);
-  const state = game.create(roundRandom(game.id, sprint.id), profile);
+  const profile = { ...sprintProfile(index, game === sprint.boss), roundSeed };
+  const state = game.create(roundRandom(game.id, roundSeed), profile);
   Object.assign(state, profile);
   return { game, profile, state };
 };
@@ -39,9 +39,12 @@ test('the first three games still ignore premature taps and accept their real su
 });
 
 test('the opening lamp teaches two distinct taps with forgiving, broad phases at tier zero', () => {
-  for (const firstTap of [0.18, 0.32, 0.50]) {
-    for (const secondTap of [0.58, 0.74, 0.96]) {
-      const { game, profile, state } = openingRound('lamp-blanket');
+  for (const roundSeed of [0, 1, 32768, 0xffffffff]) {
+    for (const fraction of [0.08, 0.50, 0.88]) {
+      const { game, profile, state } = openingRound('lamp-blanket', roundSeed);
+      const [first, second] = state.phaseStarts;
+      const firstTap = first + fraction * (second - first);
+      const secondTap = second + fraction * (1 - second);
       assert.equal(profile.tier, 0);
       assert.equal(profile.difficulty, 0);
       assert.equal(profile.openingLesson, 'two-tap');
@@ -96,23 +99,32 @@ test('the introductory judgment rewards comparing stamps and waiting when they d
   assert.equal(game.timeout(different), true, 'different stamps must be left alone');
 });
 
-test('opening layouts and lessons remain identical across new-run seeds and replay queries', () => {
-  const snapshot = seed => {
-    const block = getSprintBlock(0, seed);
-    return block.rounds.map((game, index) => {
-      const profile = sprintBlockProfile(0, index, game, game === block.boss);
-      const state = game.create(roundRandom(game.id, sprintBlockVariant(0, seed)), profile);
-      Object.assign(state, profile);
-      return { id: game.id, instruction: game.instruction?.(state) || game.prompt, state };
+test('each opening game and its boss vary their layouts while preserving the lessons and timing budget', () => {
+  const seeds = Array.from({ length: 32 }, (_, index) => index);
+  for (const game of sprint.rounds) {
+    const layouts = seeds.map(seed => {
+      const { state, profile } = openingRound(game.id, seed);
+      assert.equal(state.tier, 0);
+      assert.equal(state.duration, profile.duration);
+      const { roundSeed: _roundSeed, ...layout } = state;
+      return JSON.stringify(layout);
     });
-  };
-  const expected = snapshot(0);
-  for (const seed of [1, 20261209, 0x80000000, 0xffffffff]) {
-    getSprintBlock(3, seed);
-    assert.deepEqual(snapshot(seed), expected);
+    assert.ok(new Set(layouts).size > 1, game.id);
+    assert.deepEqual(openingRound(game.id, 1).state, openingRound(game.id, 1).state, game.id);
   }
   const { game, state } = openingRound(sprint.boss.id);
   assert.equal(game.tap(state.centers[0], state), null);
   assert.equal(game.timeout(state), false);
   assert.equal(game.tap(state.centers[1], state), 'win');
+});
+
+test('fast matching rounds leave time for confirmation after the match', () => {
+  const game = chapters.find(chapter => chapter.id === 'retro').games.find(game => game.id === 'retro-04');
+  let lastSlotUsed = false;
+  for (let roundSeed = 0; roundSeed < 32; roundSeed++) {
+    const layout = duration => game.create(roundRandom(game.id, roundSeed), { tier: 2, duration, roundSeed });
+    assert.ok(layout(2650).checks.every(task => task.slot < task.order.length - 1));
+    lastSlotUsed ||= layout(7200).checks.some(task => task.slot === task.order.length - 1);
+  }
+  assert.ok(lastSlotUsed);
 });

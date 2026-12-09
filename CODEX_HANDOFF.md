@@ -66,10 +66,11 @@ node xin-hao-ji-xiu/scripts/verify-handoff.mjs
 | 请求、凭证校验、绑定、榜单及待传成绩 | `network/client.js` |
 | 一局 runId 和整局上传 | `network/score-session.js` |
 | navigator.id 与摄像头二维码识别 | `network/device-identity.js`、`network/scanner.js` |
-| 9 章、204 个微游戏与 9 个 Boss 的组织 | `pages/index/catalog.js`、`chapter-*.js`、`catalog-stage-*.js` |
+| 19 关战役、204 个冲分微游戏与 9 个 Boss 的配置 | `content/games/*.json`，改后运行 `node scripts/build-game-data.mjs` |
+| 眼镜与网页共用的关卡运行逻辑 | `pages/index/round-runtime.js`、`catalog.js` 与各玩法模块 |
 | 游戏机制、画面与 Boss | `pages/index/microgames.js`、`catalog-engine.js`、`catalog-art.js`、`catalog-bosses.js` 及各主题游戏模块 |
 | 无尽冲分、洗牌和难度进度 | `pages/index/sprint.js`、`sprint-course.js` |
-| 积分、本地纪录和战役云存档 | `pages/index/score-run.js`、`sprint-record.js`、`campaign-state.js`、`round-order.js`、`network/campaign-session.js` |
+| 积分、本地纪录和战役云进度 | `pages/index/score-run.js`、`sprint-record.js`、`campaign-state.js`、`round-order.js`、`network/campaign-session.js` |
 | 首页与“再来一局”选项轮换 | `pages/index/switch-scan.js` |
 | 周榜反馈、语音和音乐 | `pages/index/weekly-feedback.js`、`announcer.js`、`music.js` |
 | 音效、8 首原创配乐、图形与音乐制作源程序 | `assets/`、`scripts/compose-music.mjs` |
@@ -123,7 +124,7 @@ pnpm --dir apps/api test:integration
 
 测试默认连接本机 MySQL `13316`、Redis `16386`，只操作 `leqi_test`。不要将生产连接配置用于测试。
 
-本次源码同步前，眼镜 431 项、API 单元 144 项、MySQL/Redis 集成 64 项、小程序 234 项、Admin 与发布脚本 69 项测试通过。TypeScript 类型检查和小程序静态检查通过。
+2026 年 12 月 9 日的源码快照已通过眼镜 431 项、API 单元 144 项、MySQL/Redis 集成 64 项、小程序 234 项、Admin 与发布脚本 69 项测试，以及 TypeScript 类型检查和小程序静态检查。本次上传前，眼镜 468 项、小程序 232 项、Admin 与发布脚本 69 项测试通过，关卡生成一致性和小程序静态检查通过；本次未重跑 API 与数据库集成测试。各分支的后续验证结果见 GitHub Actions。
 
 旧电脑的 ChatGPT 内置 Node 曾因 macOS 动态库签名限制无法加载 `sharp`；换用已有标准 Node 24 后全部通过。新电脑优先使用标准 Node；这类错误先检查实际 Node 路径和架构。
 
@@ -160,12 +161,12 @@ aix pack . -o ../leqi-platform/artifacts/码鸭制造-设备扫码绑定.aix --e
 
 - 每个大关 11 个微游戏加 1 个 Boss；普通成功加 1，Boss 成功加 3，失败加 0。`score = cleared + 2 * bossCleared`，连击与完美不额外加分。
 - 同一局跨大关、周目沿用同一 runId；生命耗尽、Boss 失败或正常退出时整局结算。后台只暂停。上传失败以相同 runId 和相同内容重试。
-- 战役最远关卡按微信账号同步，重开从当前大关第一小关开始。战役和离线开局的成绩不提交至联网榜。换账号、解绑和过期响应不得串用身份或串传成绩。
+- 战役按固定顺序完成 19 关，逐关保存微信账号的云进度；旧战役存档不按新版关位直接续玩。战役和离线开局不补记成联网成绩。换账号、解绑和过期响应不得串用身份或串传成绩。
 - 成绩榜按每人最高有效单局，同分并列，不跨局累加；周榜按服务端结算时间，北京时间周一 00:00 分周。
 - 管理员和 root 不参与成绩、点赞、邀请三类公开榜；可以查询自己的有效战绩。
 - 新用户首次授权手机号且首次成功绑定眼镜才计有效邀请；重复绑定不重复计数。点赞按好友与玩家组合去重，不能给自己点赞。
 - 新绑定使用 `navigator.id` 加服务端签发凭证，设备 ID 不是登录凭证，不依赖 Rokid 账号权限或开发者 SK。解绑撤销旧设备会话。
-- 游戏或结算双击进入帮助。帮助页单击松手继续，长按回首页。首页双击退出智能体。从帮助回首页按已完成挑战结算联网本局。
+- 游戏或结算双击进入帮助，帮助单击继续、长按回首页；首页双击退出智能体。从帮助回首页按已完成挑战结算联网本局。
 - 小程序 401 恢复只自动重试 GET；写请求由用户再次确认，不自动重放。头像与昵称按当前小程序源码自动更新，不能依据早期“保存按钮”文案回退交互。
 
 ## 当前状态与后续工作
@@ -176,7 +177,7 @@ aix pack . -o ../leqi-platform/artifacts/码鸭制造-设备扫码绑定.aix --e
 2. 真机确认新版扫码绑定、解绑重绑、旧会话撤销、帮助返回与退出、完整一局提交及失败重试。
 3. 确认真实微信手机号授权、管理员扫码确认登录、原生昵称头像、好友分享、朋友圈预览和邀请资格。
 4. 按最新源码重测并重新打包，更新安装包、校验值与版本记录。此前眼镜草稿包早于最新首页和返回流程，不能直接当最终包使用。
-5. 2026 年 12 月 9 日，眼镜包 1.0.30 以 Studio v1.1.0 提交审核，平台法律页面已更新。发布详情见 `docs/RELEASE_STATUS.md`。
+5. 已存档的眼镜提交与审核记录见 `docs/RELEASE_STATUS.md`，该记录对应此前源码。继续发布新版前，重新核对微信与眼镜平台实时状态及隐私声明。
 
 平台只有 `publish` 晋级生产，路径为 GitHub Actions → 香港 TCR → Portainer 独立 `maya` 栈 → 现有 Watchtower。以 API `/health` 与 Admin `/version.json` 的完整 `gitCommit` 同时匹配作为版本验收。源码推送、小程序上传、微信审核及眼镜审核是不同步骤。
 

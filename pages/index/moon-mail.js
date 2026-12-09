@@ -190,7 +190,10 @@ const monday = {
   create(random, profile) {
     const form = profile?.tier;
     const days = random() < 0.5 ? [2, 3] : [3, 2];
-    if (form === 0) return { days: [2], reveal: 0.25, close: 1, practice: true };
+    if (form === 0) {
+      if (profile.roundSeed !== undefined) return { days: [days[0]], reveal: 0.20 + random() * 0.10, close: 1, practice: true };
+      return { days: [2], reveal: 0.25, close: 1, practice: true };
+    }
     if (form === 1) return { days, reveal: 0.47 + random() * 0.08, close: 0.85 };
     if (form === 2) return { days: [...days, days[0]], reveal: 0.55 + random() * 0.08, close: 0.82 };
     return { reveal: 0.37 + random() * 0.19, close: 1, days };

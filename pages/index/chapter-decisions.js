@@ -1,3 +1,4 @@
+import { gameData } from './game-data.generated.js';
 import { bright, middle, quiet, path, box, rect, circle, drawProp, drawMark } from './catalog-art.js';
 
 const MIDDLE_X = 185;
@@ -484,64 +485,50 @@ function recallCheck(meta, [length = 2, reveal = 0.27, reverse = false, decisive
   };
 }
 
-function chapterGames(prefix, catalog) {
-  return catalog.map(([name, prop, build, parameters, winLine, loseLine], index) =>
-    build({ id: prefix + '-' + String(index + 1).padStart(2, '0'), title: name, prop, winLine, loseLine }, parameters));
+const sourceFile = 'content/games/decisions.json';
+const ruleBuilders = {
+  'strange-seal': { build: seal, fields: ['inverse', 'reveal', 'decisive'] },
+  'strange-shadow': { build: shadow, fields: ['count', 'inverse'] },
+  'strange-steady': { build: steady, fields: ['goal', 'width', 'fake', 'twoDecoys'] },
+  'strange-vote': { build: vote, fields: ['inverse', 'reveal', 'mustChange'] },
+  'iq-position': { build: position, fields: ['size', 'reveal', 'backward'] },
+  'iq-copy': { build: stencil, fields: ['size', 'reveal', 'reverse', 'twoFlips'] },
+  'iq-sequence': { build: sequence, fields: ['length', 'reveal', 'reverse'] },
+  'iq-compare': { build: recallCheck, fields: ['length', 'reveal', 'reverse', 'decisive'] },
+};
+const booleanParams = new Set(['inverse', 'decisive', 'twoDecoys', 'mustChange', 'backward', 'reverse', 'twoFlips']);
+
+function configurationError(id, message) {
+  throw new Error(sourceFile + ' [' + id + ']: ' + message);
 }
 
-const strange = chapterGames('strange', [
-  ['验幽灵工牌', 'ghost', seal, [false, .16], '照片里没人，章没问题', '幽灵还得刷一次脸'],
-  ['选有影雨伞', 'umbrella', shadow, [3, false], '伞影一起报了工时', '伞把影子退回厂家'],
-  ['等真灯令', 'lamp', steady, [.68, .15, .26], '灯亮两边才算上线', '被考勤灯骗打卡了'],
-  ['给空单判真', 'bill', vote, [false, .26, true], '空白是真，要求是假的', '账单自己投了反对票'],
-  ['识破隐身帽', 'hat', shadow, [3, true], '真帽子不占头', '帽子和脑袋走散了'],
-  ['验反印门票', 'ticket', seal, [true, .20], '反着印反而能进', '票背面还有背面'],
-  ['等转正王冠', 'crown', steady, [.66, .13, .27], '王冠准时，国王没来', '王冠多算一颗头'],
-  ['真假钥匙表决', 'key', vote, [true, .25, true], '这把钥匙能开例会', '另一把只开茶水间'],
-  ['找不落地球', 'ball', shadow, [4, true], '评为不沾地运动员', '它被地板举报'],
-  ['核双章香水', 'bottle', seal, [false, .25], '真香写在合格证上', '闻到了需求变更'],
-  ['等双亮角锥', 'cone', steady, [.72, .12, .23, true], '路障批准你通行', '安全线单方面横移'],
-  ['给软盘翻案', 'disk', vote, [false, .31], '只有旧周报是真的', '周报开始自我复制'],
-  ['挑会站的左袜', 'sock', shadow, [4, false], '袜影本月有全勤', '袜子晾在平行世界'],
-  ['验反章合同', 'book', seal, [true, .29], '签反才是正确位置', '右手写了左手的错'],
-  ['等真出港灯', 'rocket', steady, [.76, .11, .33, true], '火箭准时离开工位', '燃料全被灯消耗了'],
-  ['给真星举手', 'star', vote, [true, .33], '假星刚拿完加班费', '天亮了才想投票'],
-  ['挑无影绿植', 'plant', shadow, [4, true], '这株不遮同事阳光', '植物投影是实习生'],
-  ['验会消失工牌', 'chip', seal, [false, .34], '芯片有影，员工没有', '还没登录就下线了'],
-  ['拆掉假警示', 'flag', steady, [.62, .095, .20, true], '红旗申请变成绿灯', '虚惊一次要写周报'],
-  ['给飞饼改判', 'burger', vote, [false, .36], '饼在空中签了字', '芝士拒绝回到地面'],
-  ['选带尾巴影的猫', 'cat', shadow, [4, false], '猫影抢到了靠窗位', '猫嫌影子不够独立'],
-  ['验幽灵出席证', 'ghost', seal, [true, .37], '缺席的人全来齐了', '出席证承认它不在'],
-  ['等真假公章分明', 'ring', steady, [.73, .09, .27, true], '本章盖完自动下班', '误签了一份延长班'],
-  ['改最后一份判决', 'robot', vote, [true, .39], '机器人结论不加班', '机器人又学会了收到'],
-]);
+function objectConfig(value, id, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) configurationError(id, label + ' must be an object');
+}
 
-const iq = chapterGames('iq', [
-  ['记住王冠哪格', 'crown', position, [3, .32], '王冠归位，国王没来', '王位被工位占了'],
-  ['暗抄灯格', 'lamp', stencil, [3, .34, false, false], '照抄成功，原件已灭', '亮灯拍成了黑板'],
-  ['复读两声铃', 'bell', sequence, [2, .34, false], '铃声本人同意复读', '第一声是在清嗓子'],
-  ['认回旧工牌', 'ticket', recallCheck, [2, .32, false], '过了门，忘了去哪', '记成了昨晚的工牌'],
-  ['记钥匙的柜', 'key', position, [4, .30], '钥匙本人没有动', '柜子换了个楼层'],
-  ['倒抄影子格', 'ghost', stencil, [3, .32, true, true], '背面抄到了正面', '影子以为被复印了'],
-  ['倒放两下鼓', 'drum', sequence, [2, .30, true], '鼓手开始倒着走', '倒放听见要加班'],
-  ['辨原版周报', 'book', recallCheck, [2, .29, false], '改动只有文件名', '原件叫最终最终版'],
-  ['逆找跑路贝壳', 'shell', position, [4, .28, true], '今日潮汐排班表', '海边没有固定工位'],
-  ['记四片茶叶', 'cup', stencil, [4, .30, false, true], '四片都准时落杯', '有一片请假浮着'],
-  ['让机器人背三句', 'robot', sequence, [3, .29, false], '机器人背会了人话', '它只记得请静音'],
-  ['辨反序邮票', 'ticket', recallCheck, [3, .29, true], '邮票顺利倒着送达', '地址寄回了地址'],
-  ['记空礼盒哪格', 'gift', position, [4, .25], '空盒也能寄到付', '有内容的那个退了'],
-  ['翻写倒放软盘', 'disk', stencil, [4, .29, true, true], '旧数据照样加班', '周报写到了背面'],
-  ['倒唱三声喵', 'cat', sequence, [3, .27, true], '猫检查了你的音高', '被猫判成了乌鸦'],
-  ['辨倒档司机', 'car', recallCheck, [3, .26, true], '车退进了对的工位', '司机坐错了自己车'],
-  ['找回倒挂雨伞', 'umbrella', position, [4, .23, true], '它只是反着晾干', '连伞架都记错门'],
-  ['倒抄停电账单', 'bill', stencil, [4, .26, true, true], '电费也该被倒背', '请把账单重新通电'],
-  ['答对三声门铃', 'bell', sequence, [3, .25, false], '三位访客共用一个铃', '审计已经自己进来了'],
-  ['核对倒序星图', 'star', recallCheck, [3, .25, true], '星星只是排队倒了', '宇宙拒绝重做截图'],
-  ['逆找午睡的猫', 'cat', position, [4, .21, true], '找到猫，忘了午睡', '另一格睡的是客户'],
-  ['复写双面电芯', 'chip', stencil, [4, .24, true, true], '电芯记住了充电顺序', '充反了还得写检讨'],
-  ['倒点三次暗号', 'key', sequence, [3, .23, true], '门锁承认记性不好', '暗号转成了验证码'],
-  ['辨反向审批环', 'ring', recallCheck, [3, .23, true], '最后一圈真的结束', '请倒回到上一圈'],
-]);
+function stringConfig(value, id, label) {
+  if (typeof value !== 'string' || !value.trim()) configurationError(id, label + ' must be a non-empty string');
+}
+
+function configuredRule(row, location, ordinary = false) {
+  objectConfig(row, location, 'game');
+  const id = typeof row.id === 'string' && row.id ? row.id : location;
+  const definition = Object.prototype.hasOwnProperty.call(ruleBuilders, row.type) ? ruleBuilders[row.type] : null;
+  if (!definition) configurationError(id, 'Unknown decision mechanism: ' + String(row.type));
+  for (const key of ordinary ? ['id', 'title', 'prop', 'winLine', 'loseLine'] : ['prop']) stringConfig(row[key], id, key);
+  objectConfig(row.params, id, 'params');
+  for (const [key, value] of Object.entries(row.params)) {
+    if (!definition.fields.includes(key)) configurationError(id, 'Unknown parameter for ' + row.type + ': ' + key);
+    if (booleanParams.has(key)) {
+      if (typeof value !== 'boolean') configurationError(id, 'params.' + key + ' must be boolean');
+    } else if (typeof value !== 'number' || !Number.isFinite(value)) configurationError(id, 'params.' + key + ' must be finite');
+    if (['count', 'size', 'length'].includes(key) && (!Number.isSafeInteger(value) || value < 1))
+      configurationError(id, 'params.' + key + ' must be a positive integer');
+  }
+  const meta = {};
+  for (const key of ['id', 'title', 'prop', 'winLine', 'loseLine']) if (key in row) meta[key] = row[key];
+  return definition.build(meta, definition.fields.map(key => row.params[key]));
+}
 
 function bossStage(progress) {
   const index = Math.min(2, Math.floor(progress * 3));
@@ -610,19 +597,34 @@ function buildBoss(id, title, prop, winLine, loseLine, stages) {
   };
 }
 
-const strangeBoss = buildBoss('boss-strange', '给倒影办入职', 'ghost', '倒影比老板先打卡', '人来了影子没来', [
-  seal({ prop: 'ticket' }, [true, .25, true]),
-  steady({ prop: 'ghost' }, [.71, .10, .25, true]),
-  vote({ prop: 'chip' }, [true, .34, true]),
-]);
+const decisionConfig = gameData.decisions;
+objectConfig(decisionConfig, 'decisions', 'chapter configuration');
+const ordinaryIds = new Set();
 
-const iqBoss = buildBoss('boss-iq', '面试倒着答', 'book', '答卷录用了考官', '面试官忘了答案', [
-  position({ prop: 'book' }, [4, .31, true]),
-  sequence({ prop: 'bell' }, [2, .30, true]),
-  recallCheck({ prop: 'robot' }, [3, .28, true]),
-]);
+function configuredChapter(id, chapter) {
+  objectConfig(chapter, id, 'chapter');
+  stringConfig(chapter.focus, id, 'focus');
+  if (!Array.isArray(chapter.games)) configurationError(id, 'games must be an array');
+  if (chapter.sprintOnly !== undefined && !Array.isArray(chapter.sprintOnly)) configurationError(id, 'sprintOnly must be an array');
+  const buildList = (rows, list) => rows.map((row, index) => {
+    const game = configuredRule(row, id + '.' + list + '[' + index + ']', true);
+    if (ordinaryIds.has(game.id)) configurationError(game.id, 'Duplicate game ID');
+    ordinaryIds.add(game.id);
+    return game;
+  });
+  const boss = chapter.boss;
+  objectConfig(boss, id, 'boss');
+  for (const key of ['id', 'title', 'prop', 'winLine', 'loseLine']) stringConfig(boss[key], id + '.boss', key);
+  if (!Array.isArray(boss.stages) || boss.stages.length !== 3) configurationError(boss.id, 'boss.stages must contain exactly three rules');
+  const stages = boss.stages.map((stage, index) => configuredRule(stage, boss.id + '.stages[' + index + ']'));
+  const { games, sprintOnly = [], boss: _boss, ...metadata } = chapter;
+  return {
+    ...metadata,
+    games: buildList(games, 'games'),
+    sprintOnly: buildList(sprintOnly, 'sprintOnly'),
+    boss: buildBoss(boss.id, boss.title, boss.prop, boss.winLine, boss.loseLine, stages),
+  };
+}
 
-export const decisionChapters = {
-  strange: { focus: '识破', games: strange, boss: strangeBoss },
-  iq: { focus: '记忆', games: iq, boss: iqBoss },
-};
+export const decisionChapters = Object.fromEntries(Object.entries(decisionConfig)
+  .map(([id, chapter]) => [id, configuredChapter(id, chapter)]));

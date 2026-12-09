@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chapters } from '../pages/index/catalog.js';
-import { roundRandom } from '../pages/index/round-order.js';
-import { sprint } from '../pages/index/sprint.js';
-import { getSprintBlock, sprintBlockProfile, sprintBlockVariant } from '../pages/index/sprint-course.js';
+import { randomRoundSeed, roundRandom } from '../pages/index/round-order.js';
+import { sprint, sprintPool } from '../pages/index/sprint.js';
+import { getSprintBlock, sprintBlockProfile, sprintBlockProgress } from '../pages/index/sprint-course.js';
 
 const seeds = [0, 1, 20261208, 0x80000000, 0xffffffff];
-const microgames = chapters.flatMap(chapter => chapter.games);
+const microgames = chapters.flatMap(sprintPool);
+const sampleBlocks = Math.max(85, 5 + Math.ceil(microgames.length * 3 / 8));
 const bossIds = chapters.map(chapter => chapter.boss.id).sort();
 const ids = block => block.rounds.map(game => game.id);
 const returnSlots = [2, 5, 8];
@@ -19,7 +20,6 @@ test('every seed preserves the ranked opening while the second block already var
   const secondBlocks = [];
   for (const seed of seeds) {
     assert.deepEqual(ids(getSprintBlock(0, seed)), opening);
-    assert.equal(sprintBlockVariant(0, seed), sprint.id);
     secondBlocks.push(ids(getSprintBlock(1, seed)).join(','));
   }
   assert.equal(new Set(secondBlocks).size, seeds.length);
@@ -39,7 +39,7 @@ test('a seeded route is reproducible regardless of query order and other runs', 
 test('each block contains eleven distinct microgames and one boss', () => {
   const gameIds = new Set(microgames.map(game => game.id));
   for (const seed of seeds) {
-    for (let index = 0; index < 85; index++) {
+    for (let index = 0; index < sampleBlocks; index++) {
       const block = getSprintBlock(index, seed);
       assert.equal(block.games.length, 11);
       assert.equal(block.rounds.length, 12);
@@ -55,7 +55,7 @@ test('shuffle bags cover every microgame once before recycling and teach all thr
   for (const seed of seeds) {
     const normalStream = [];
     const played = new Map(microgames.map(game => [game.id, new Set()]));
-    for (let blockIndex = 0; blockIndex < 85; blockIndex++) {
+    for (let blockIndex = 0; blockIndex < sampleBlocks; blockIndex++) {
       const block = getSprintBlock(blockIndex, seed);
       block.games.forEach((game, roundIndex) => {
         const profile = sprintBlockProfile(blockIndex, roundIndex, game, false);
@@ -89,7 +89,7 @@ test('form upgrades stay at fixed progress slots across shuffled routes', () => 
   for (const [seedIndex, seed] of seeds.entries()) {
     let ordinarySlot = 0;
     const tiers = [];
-    for (let blockIndex = 0; blockIndex < 85; blockIndex++) {
+    for (let blockIndex = 0; blockIndex < sampleBlocks; blockIndex++) {
       const block = getSprintBlock(blockIndex, seed);
       const blockTier = Math.min(2, Math.floor(ordinarySlot / microgames.length));
       block.rounds.forEach((game, roundIndex) => {
@@ -108,27 +108,25 @@ test('form upgrades stay at fixed progress slots across shuffled routes', () => 
   }
 });
 
-test('later-round variants preserve the full seed and remain deterministic', () => {
+test('round layout seeds use the full unsigned range and reproduce their random stream', () => {
   const variantSeeds = [0, 1, 0x7fffffff, 0x80000000, 0x80000001, 0xffffffff];
-  const variants = variantSeeds.map(seed => sprintBlockVariant(1, seed));
-  assert.equal(new Set(variants).size, variantSeeds.length);
-  const replayVariant = sprintBlockVariant(19, 0xffffffff);
-  sprintBlockVariant(19, 1);
-  sprintBlockVariant(20, 0xffffffff);
-  assert.equal(sprintBlockVariant(19, 0xffffffff), replayVariant);
-  assert.notEqual(sprintBlockVariant(1, 0xffffffff), sprintBlockVariant(2, 0xffffffff));
-  const samples = variants.map(variant => {
-    const random = roundRandom('moon', variant);
+  const seeds = variantSeeds.map(value => randomRoundSeed(() => value / 0x100000000));
+  assert.deepEqual(seeds, variantSeeds);
+  const sample = seed => {
+    const random = roundRandom('moon', seed);
     return Array.from({ length: 4 }, () => random());
-  });
+  };
+  const samples = seeds.map(sample);
   assert.equal(new Set(samples.map(sample => JSON.stringify(sample))).size, variantSeeds.length);
+  assert.deepEqual(seeds.map(sample), samples);
 });
 
 test('completed forms stay at the highest tier while later blocks keep shortening every game', () => {
+  const peak = Array.from({ length: sampleBlocks }, (_, index) => index).find(index => sprintBlockProgress(index).maxSpeed);
   for (const chapter of chapters) {
-    for (const game of [...chapter.games, chapter.boss]) {
+    for (const game of [...sprintPool(chapter), chapter.boss]) {
       const boss = game === chapter.boss;
-      const profiles = [60, 80, 120].map(blockIndex => sprintBlockProfile(blockIndex, 0, game, boss));
+      const profiles = [peak - 1, peak + 1, peak + 45].map(blockIndex => sprintBlockProfile(blockIndex, 0, game, boss));
       assert.deepEqual(profiles.map(profile => profile.tier), [2, 2, 2], game.id);
       assert.deepEqual(profiles.map(profile => profile.difficulty), [1, 1, 1], game.id);
       assert.ok(profiles[0].duration > profiles[1].duration, `${game.id}: block 60 to 80`);
@@ -143,8 +141,8 @@ test('completed forms stay at the highest tier while later blocks keep shortenin
 
 test('form-learning blocks keep each game family’s minimum reading and assembly time', () => {
   for (const chapter of chapters) {
-    for (const blockIndex of [1, 8, 27, 56]) {
-      for (const game of chapter.games) {
+    for (const blockIndex of [1, 8, 27, 56].filter(index => !sprintBlockProgress(index).maxSpeed)) {
+      for (const game of sprintPool(chapter)) {
         const profile = sprintBlockProfile(blockIndex, 0, game, false);
         assert.ok(profile.duration >= (chapter.minDuration || 2650), `${game.id}, block ${blockIndex}`);
       }

@@ -249,9 +249,14 @@ const lampBlanket = {
     const nightFirst = random() >= 0.5;
     const openingLesson = profile?.openingLesson === 'two-tap';
     const count = openingLesson ? 2 : profile ? profile.tier + 1 : 3;
+    const randomizeLesson = openingLesson && profile.roundSeed !== undefined;
     const phaseStarts = openingLesson ? [0.16, 0.56]
       : count === 1 ? [0.14] : count === 2 ? [0.12, 0.55 + random() * 0.06]
       : [0.10, 0.37 + random() * 0.05, 0.67 + random() * 0.05];
+    if (randomizeLesson) {
+      phaseStarts[0] += (random() - 0.5) * 0.08;
+      phaseStarts[1] += (random() - 0.5) * 0.08;
+    }
     return {
       phaseStarts,
       needsBlanket: phaseStarts.map((_, index) => index % 2 ? !nightFirst : nightFirst),

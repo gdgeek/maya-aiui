@@ -1,0 +1,1120 @@
+{
+  "sports": {
+    "focus": "走位",
+    "games": [
+      {
+        "id": "sports-01",
+        "type": "move-jump",
+        "prop": "ball",
+        "title": "排球也要跨栏",
+        "winLine": "球替自己报了名",
+        "loseLine": "栏杆说它不参赛",
+        "params": {
+          "reverse": false,
+          "hurdles": [
+            [
+              0.59,
+              0.058,
+              12
+            ]
+          ],
+          "air": 0.49,
+          "peak": 32
+        }
+      },
+      {
+        "id": "sports-02",
+        "type": "move-dash",
+        "prop": "shoe",
+        "title": "跑鞋抢过终点门",
+        "winLine": "鞋先一步领了奖",
+        "loseLine": "鞋带还在办入场证",
+        "params": {
+          "reverse": false,
+          "stripStart": 0.24,
+          "stripEnd": 0.63,
+          "closeAt": 0.79,
+          "power": 0.27
+        }
+      },
+      {
+        "id": "sports-03",
+        "type": "move-lanes",
+        "prop": "car",
+        "title": "给接力车换道",
+        "winLine": "交接棒已送达",
+        "loseLine": "车跑去看台加油",
+        "params": {
+          "reverse": false,
+          "gates": [
+            0.27,
+            0.82
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-04",
+        "type": "move-jump",
+        "prop": "cup",
+        "title": "让奖杯跳上场",
+        "winLine": "奖杯也过了预赛",
+        "loseLine": "冠军先听见杯响",
+        "params": {
+          "reverse": false,
+          "hurdles": [
+            [
+              0.57,
+              0.062,
+              14
+            ]
+          ],
+          "air": 0.47,
+          "peak": 34
+        }
+      },
+      {
+        "id": "sports-05",
+        "type": "move-dash",
+        "prop": "bottle",
+        "title": "把水送到计时门",
+        "winLine": "补水比冲线准时",
+        "loseLine": "选手先喝了空气",
+        "params": {
+          "reverse": false,
+          "stripStart": 0.28,
+          "stripEnd": 0.58,
+          "closeAt": 0.73,
+          "power": 0.26
+        }
+      },
+      {
+        "id": "sports-06",
+        "type": "move-lanes",
+        "prop": "ring",
+        "title": "让铁环改走内圈",
+        "winLine": "内圈首次自己完赛",
+        "loseLine": "铁环滚回售票处",
+        "params": {
+          "reverse": true,
+          "gates": [
+            0.23,
+            0.72
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-07",
+        "type": "move-jump",
+        "prop": "bolt",
+        "title": "接力棒来跨栏",
+        "winLine": "棒一根，栏还在",
+        "loseLine": "交接棒被栏杆接走",
+        "params": {
+          "reverse": false,
+          "hurdles": [
+            [
+              0.49,
+              0.035,
+              13
+            ],
+            [
+              0.64,
+              0.035,
+              13
+            ]
+          ],
+          "air": 0.51,
+          "peak": 35
+        }
+      },
+      {
+        "id": "sports-08",
+        "type": "move-dash",
+        "prop": "bottle",
+        "title": "汽水冲过检录口",
+        "winLine": "汽水没跑掉一滴",
+        "loseLine": "检录员喝了泡沫",
+        "params": {
+          "reverse": true,
+          "stripStart": 0.29,
+          "stripEnd": 0.55,
+          "closeAt": 0.72,
+          "power": 0.25
+        }
+      },
+      {
+        "id": "sports-09",
+        "type": "move-lanes",
+        "prop": "flag",
+        "title": "让旗避开路障",
+        "winLine": "加油旗准时就位",
+        "loseLine": "旗给路障加起了油",
+        "params": {
+          "reverse": false,
+          "gates": [
+            0.22,
+            0.76
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-10",
+        "type": "move-jump",
+        "prop": "disk",
+        "title": "飞盘跳过逆风板",
+        "winLine": "逆风没追上飞盘",
+        "loseLine": "飞盘停成了一堵墙",
+        "params": {
+          "reverse": true,
+          "hurdles": [
+            [
+              0.57,
+              0.067,
+              16
+            ]
+          ],
+          "air": 0.45,
+          "peak": 35
+        }
+      },
+      {
+        "id": "sports-11",
+        "type": "move-dash",
+        "prop": "hat",
+        "title": "主裁的帽子别迟到",
+        "winLine": "帽子赶上第一哨",
+        "loseLine": "裁判把帽子罚下",
+        "params": {
+          "reverse": false,
+          "stripStart": 0.32,
+          "stripEnd": 0.58,
+          "closeAt": 0.75,
+          "power": 0.25
+        }
+      },
+      {
+        "id": "sports-12",
+        "type": "move-lanes",
+        "prop": "racket",
+        "title": "球拍逐门过",
+        "winLine": "每扇门都认得球拍",
+        "loseLine": "球拍又走进练习场",
+        "params": {
+          "reverse": false,
+          "gates": [
+            0.21,
+            0.43,
+            0.84
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-13",
+        "type": "move-jump",
+        "prop": "clock",
+        "title": "给落地钟加跨栏",
+        "winLine": "钟越栏不掉指针",
+        "loseLine": "时间摔慢了半拍",
+        "params": {
+          "reverse": false,
+          "hurdles": [
+            [
+              0.53,
+              0.041,
+              15
+            ],
+            [
+              0.67,
+              0.036,
+              12
+            ]
+          ],
+          "air": 0.5,
+          "peak": 35
+        }
+      },
+      {
+        "id": "sports-14",
+        "type": "move-dash",
+        "prop": "shoe",
+        "title": "飞鞋冲过换人区",
+        "winLine": "鞋换人时没减速",
+        "loseLine": "替补只接到鞋盒",
+        "params": {
+          "reverse": true,
+          "stripStart": 0.32,
+          "stripEnd": 0.54,
+          "closeAt": 0.72,
+          "power": 0.25
+        }
+      },
+      {
+        "id": "sports-15",
+        "type": "move-lanes",
+        "prop": "cone",
+        "title": "替路锥让门",
+        "winLine": "路锥今天不挡路",
+        "loseLine": "路锥挡了自己的道",
+        "params": {
+          "reverse": true,
+          "gates": [
+            0.19,
+            0.44,
+            0.84
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-16",
+        "type": "move-jump",
+        "prop": "ball",
+        "title": "跳过赛道广告牌",
+        "winLine": "广告没挡住比赛",
+        "loseLine": "球拍成了广告主角",
+        "params": {
+          "reverse": true,
+          "hurdles": [
+            [
+              0.47,
+              0.037,
+              15
+            ],
+            [
+              0.62,
+              0.042,
+              15
+            ]
+          ],
+          "air": 0.52,
+          "peak": 36
+        }
+      },
+      {
+        "id": "sports-17",
+        "type": "move-lanes",
+        "prop": "racket",
+        "title": "让球拍换跑道",
+        "winLine": "球拍本人跑完了",
+        "loseLine": "球拍抢跑到观众席",
+        "params": {
+          "reverse": true,
+          "gates": [
+            0.29,
+            0.78
+          ],
+          "mastery": true
+        }
+      },
+      {
+        "id": "sports-18",
+        "type": "move-dash",
+        "prop": "disk",
+        "title": "飞盘冲过回收门",
+        "winLine": "飞盘飞回器材室",
+        "loseLine": "回收门先收班了",
+        "params": {
+          "reverse": false,
+          "stripStart": 0.31,
+          "stripEnd": 0.51,
+          "closeAt": 0.7,
+          "power": 0.245
+        }
+      },
+      {
+        "id": "sports-19",
+        "type": "move-jump",
+        "prop": "ticket",
+        "title": "请门票去跨栏",
+        "winLine": "门票通过快速检录",
+        "loseLine": "票根被栏杆扣下",
+        "params": {
+          "reverse": false,
+          "hurdles": [
+            [
+              0.52,
+              0.045,
+              15
+            ],
+            [
+              0.68,
+              0.036,
+              15
+            ]
+          ],
+          "air": 0.55,
+          "peak": 35
+        }
+      },
+      {
+        "id": "sports-20",
+        "type": "move-lanes",
+        "prop": "flag",
+        "title": "给终点旗开路",
+        "winLine": "终点旗自己到岗",
+        "loseLine": "终点旗归位在起点",
+        "params": {
+          "reverse": false,
+          "gates": [
+            0.26,
+            0.49,
+            0.87
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-21",
+        "type": "move-dash",
+        "prop": "bell",
+        "title": "铃铛抢鸣闭幕",
+        "winLine": "闭幕时铃终于到了",
+        "loseLine": "人散了铃才赶到",
+        "params": {
+          "reverse": true,
+          "stripStart": 0.34,
+          "stripEnd": 0.54,
+          "closeAt": 0.72,
+          "power": 0.235
+        }
+      },
+      {
+        "id": "sports-22",
+        "type": "move-jump",
+        "prop": "shoe",
+        "title": "带跑鞋去跨栏",
+        "winLine": "鞋不落地也完赛",
+        "loseLine": "鞋要认领栏板了",
+        "params": {
+          "reverse": true,
+          "hurdles": [
+            [
+              0.52,
+              0.044,
+              15
+            ],
+            [
+              0.69,
+              0.039,
+              15
+            ]
+          ],
+          "air": 0.55,
+          "peak": 36
+        }
+      },
+      {
+        "id": "sports-23",
+        "type": "move-lanes",
+        "prop": "ball",
+        "title": "让进球绕过审核",
+        "winLine": "球绕过审核进门",
+        "loseLine": "裁判退回了第二门",
+        "params": {
+          "reverse": true,
+          "gates": [
+            0.21,
+            0.47,
+            0.86
+          ],
+          "mastery": false
+        }
+      },
+      {
+        "id": "sports-24",
+        "type": "move-dash",
+        "prop": "car",
+        "title": "让空车抢最后一秒",
+        "winLine": "车卡着最后一秒",
+        "loseLine": "车停在领奖台门口",
+        "params": {
+          "reverse": false,
+          "stripStart": 0.33,
+          "stripEnd": 0.51,
+          "closeAt": 0.69,
+          "power": 0.235
+        }
+      }
+    ],
+    "boss": {
+      "id": "boss-sports",
+      "title": "赛道自己办决赛",
+      "winLine": "跑道也领了金牌",
+      "loseLine": "赛道选手一块退赛",
+      "stages": [
+        "sports-07",
+        "sports-12",
+        "sports-18"
+      ],
+      "variants": [
+        [
+          "sports-01",
+          "sports-03",
+          "sports-02"
+        ],
+        [
+          "sports-09",
+          "sports-07",
+          "sports-18"
+        ],
+        [
+          "sports-22",
+          "sports-24",
+          "sports-23"
+        ]
+      ]
+    },
+    "sprintOnly": []
+  },
+  "nature": {
+    "focus": "节拍",
+    "games": [
+      {
+        "id": "nature-01",
+        "type": "beat-follow",
+        "prop": "fish",
+        "title": "跟着小鱼吐气泡",
+        "winLine": "这下跟鱼同步了",
+        "loseLine": "鱼吐了个问号",
+        "params": {
+          "events": [
+            [
+              0.54
+            ]
+          ],
+          "window": 0.139,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-02",
+        "type": "beat-follow",
+        "prop": "drum",
+        "title": "学春雷打拍",
+        "winLine": "春雷终于有搭档",
+        "loseLine": "邻居听见了抢拍",
+        "params": {
+          "events": [
+            [
+              0.33
+            ],
+            [
+              0.69
+            ]
+          ],
+          "window": 0.123,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-03",
+        "type": "beat-answer",
+        "prop": "umbrella",
+        "title": "叫花给雨回声",
+        "winLine": "花给小雨回了信",
+        "loseLine": "小雨以为花睡了",
+        "params": {
+          "events": [
+            [
+              0.52
+            ]
+          ],
+          "window": 0.123,
+          "partner": "plant",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-04",
+        "type": "beat-duet",
+        "prop": "shell",
+        "title": "跟左边贝壳眨眼",
+        "winLine": "贝壳眨得很同步",
+        "loseLine": "隔壁贝以为在叫它",
+        "params": {
+          "events": [
+            [
+              0.3,
+              0
+            ],
+            [
+              0.53,
+              1
+            ],
+            [
+              0.76,
+              0
+            ]
+          ],
+          "window": 0.112,
+          "partner": "fish",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-05",
+        "type": "beat-follow",
+        "prop": "plant",
+        "title": "跟花朵打招呼",
+        "winLine": "花朵准时回了礼",
+        "loseLine": "有朵花皱起了瓣",
+        "params": {
+          "events": [
+            [
+              0.25
+            ],
+            [
+              0.52
+            ],
+            [
+              0.81
+            ]
+          ],
+          "window": 0.108,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-06",
+        "type": "beat-answer",
+        "prop": "star",
+        "title": "让乌云接太阳的话",
+        "winLine": "太阳收到答复了",
+        "loseLine": "乌云回了个省略号",
+        "params": {
+          "events": [
+            [
+              0.38
+            ],
+            [
+              0.75
+            ]
+          ],
+          "window": 0.11,
+          "partner": "umbrella",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-07",
+        "type": "beat-duet",
+        "prop": "leaf",
+        "title": "只听右边的蝉",
+        "winLine": "右蝉同意跟你合唱",
+        "loseLine": "左蝉抢了话筒",
+        "params": {
+          "events": [
+            [
+              0.27,
+              1
+            ],
+            [
+              0.51,
+              0
+            ],
+            [
+              0.75,
+              1
+            ]
+          ],
+          "window": 0.107,
+          "partner": "bell",
+          "targetSide": 1,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-08",
+        "type": "beat-follow",
+        "prop": "moon",
+        "title": "跟上潮水收放",
+        "winLine": "海边对上了拍",
+        "loseLine": "脚边多了一层海",
+        "params": {
+          "events": [
+            [
+              0.28
+            ],
+            [
+              0.63
+            ]
+          ],
+          "window": 0.108,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-09",
+        "type": "beat-answer",
+        "prop": "umbrella",
+        "title": "接完落雨的回声",
+        "winLine": "雨滴掉在叶上",
+        "loseLine": "有一滴跑错了叶子",
+        "params": {
+          "events": [
+            [
+              0.27
+            ],
+            [
+              0.58
+            ],
+            [
+              0.85
+            ]
+          ],
+          "window": 0.103,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-10",
+        "type": "beat-duet",
+        "prop": "plant",
+        "title": "只看向日葵点头",
+        "winLine": "向日葵跟上朝阳",
+        "loseLine": "月亮误解了暗示",
+        "params": {
+          "events": [
+            [
+              0.23,
+              0
+            ],
+            [
+              0.45,
+              1
+            ],
+            [
+              0.67,
+              0
+            ],
+            [
+              0.89,
+              1
+            ]
+          ],
+          "window": 0.104,
+          "partner": "moon",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-11",
+        "type": "beat-follow",
+        "prop": "star",
+        "title": "描出萤火的节拍",
+        "winLine": "萤火点亮了小路",
+        "loseLine": "草丛以为你在眨眼",
+        "params": {
+          "events": [
+            [
+              0.25
+            ],
+            [
+              0.53
+            ],
+            [
+              0.81
+            ]
+          ],
+          "window": 0.102,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-12",
+        "type": "beat-answer",
+        "prop": "umbrella",
+        "title": "给蘑菇接雨",
+        "winLine": "蘑菇及时接住雨",
+        "loseLine": "帽子还在等下雨",
+        "params": {
+          "events": [
+            [
+              0.35
+            ],
+            [
+              0.73
+            ]
+          ],
+          "window": 0.099,
+          "partner": "hat",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-13",
+        "type": "beat-answer",
+        "prop": "bolt",
+        "title": "给春雷回声",
+        "winLine": "这场雷有了回声",
+        "loseLine": "漏了一声雷的回复",
+        "params": {
+          "events": [
+            [
+              0.28
+            ],
+            [
+              0.58
+            ],
+            [
+              0.85
+            ]
+          ],
+          "window": 0.1,
+          "partner": "drum",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-14",
+        "type": "beat-duet",
+        "prop": "moon",
+        "title": "只跟海浪打拍子",
+        "winLine": "潮声没吵醒贝壳",
+        "loseLine": "月亮替贝壳抢了拍",
+        "params": {
+          "events": [
+            [
+              0.21,
+              1
+            ],
+            [
+              0.42,
+              0
+            ],
+            [
+              0.65,
+              1
+            ],
+            [
+              0.85,
+              0
+            ]
+          ],
+          "window": 0.097,
+          "partner": "shell",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-15",
+        "type": "beat-follow",
+        "prop": "bell",
+        "title": "跟蝉轮唱",
+        "winLine": "树林唱成了声部",
+        "loseLine": "有只蝉独唱到底",
+        "params": {
+          "events": [
+            [
+              0.28
+            ],
+            [
+              0.54
+            ],
+            [
+              0.82
+            ]
+          ],
+          "window": 0.098,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-16",
+        "type": "beat-answer",
+        "prop": "bottle",
+        "title": "看树根回应水滴",
+        "winLine": "树根收到了水",
+        "loseLine": "水敲的是石头",
+        "params": {
+          "events": [
+            [
+              0.33
+            ],
+            [
+              0.69
+            ]
+          ],
+          "window": 0.094,
+          "partner": "plant",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-17",
+        "type": "beat-duet",
+        "prop": "moon",
+        "title": "只跟右边的潮声",
+        "winLine": "海潮正好送信上岸",
+        "loseLine": "月亮把信吹回海里",
+        "params": {
+          "events": [
+            [
+              0.22,
+              0
+            ],
+            [
+              0.43,
+              1
+            ],
+            [
+              0.65,
+              0
+            ],
+            [
+              0.85,
+              1
+            ]
+          ],
+          "window": 0.095,
+          "partner": "shell",
+          "targetSide": 1,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-18",
+        "type": "beat-follow",
+        "prop": "cup",
+        "title": "跟上雾珠闪光",
+        "winLine": "雾珠结成了水滴",
+        "loseLine": "最早那滴蒸发了",
+        "params": {
+          "events": [
+            [
+              0.27
+            ],
+            [
+              0.53
+            ],
+            [
+              0.8
+            ]
+          ],
+          "window": 0.095,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-19",
+        "type": "beat-answer",
+        "prop": "leaf",
+        "title": "给春风回话",
+        "winLine": "春风听到了回信",
+        "loseLine": "后面那声是秋风",
+        "params": {
+          "events": [
+            [
+              0.26
+            ],
+            [
+              0.55
+            ],
+            [
+              0.84
+            ]
+          ],
+          "window": 0.093,
+          "partner": "bell",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-20",
+        "type": "beat-duet",
+        "prop": "flag",
+        "title": "只同候鸟拍翅",
+        "winLine": "候鸟找到伴飞了",
+        "loseLine": "风筝被认成了候鸟",
+        "params": {
+          "events": [
+            [
+              0.19,
+              0
+            ],
+            [
+              0.4,
+              1
+            ],
+            [
+              0.62,
+              0
+            ],
+            [
+              0.84,
+              1
+            ]
+          ],
+          "window": 0.093,
+          "partner": "ticket",
+          "targetSide": 1,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-21",
+        "type": "beat-follow",
+        "prop": "star",
+        "title": "描出萤火的长短拍",
+        "winLine": "晚风跟上了萤火",
+        "loseLine": "下一颗萤火躲开了",
+        "params": {
+          "events": [
+            [
+              0.22
+            ],
+            [
+              0.5
+            ],
+            [
+              0.86
+            ]
+          ],
+          "window": 0.09,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-22",
+        "type": "beat-duet",
+        "prop": "leaf",
+        "title": "只给雨叶打拍子",
+        "winLine": "叶片跟雨点合拍",
+        "loseLine": "伞抢过了领唱席",
+        "params": {
+          "events": [
+            [
+              0.19,
+              0
+            ],
+            [
+              0.39,
+              1
+            ],
+            [
+              0.62,
+              0
+            ],
+            [
+              0.83,
+              1
+            ]
+          ],
+          "window": 0.091,
+          "partner": "umbrella",
+          "targetSide": 0,
+          "mastery": true
+        }
+      },
+      {
+        "id": "nature-23",
+        "type": "beat-answer",
+        "prop": "plant",
+        "title": "请树梢回声",
+        "winLine": "树梢一直听得见",
+        "loseLine": "最远那枝没收到",
+        "params": {
+          "events": [
+            [
+              0.27
+            ],
+            [
+              0.54
+            ],
+            [
+              0.84
+            ]
+          ],
+          "window": 0.089,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      },
+      {
+        "id": "nature-24",
+        "type": "beat-follow",
+        "prop": "fish",
+        "title": "跟鱼尾的拍子",
+        "winLine": "鱼划着同一节奏",
+        "loseLine": "水花跑得比鱼快",
+        "params": {
+          "events": [
+            [
+              0.23
+            ],
+            [
+              0.57
+            ],
+            [
+              0.82
+            ]
+          ],
+          "window": 0.089,
+          "partner": "leaf",
+          "targetSide": 0,
+          "mastery": false
+        }
+      }
+    ],
+    "boss": {
+      "id": "boss-nature",
+      "title": "给森林指挥合唱",
+      "winLine": "森林听懂了手势",
+      "loseLine": "松鼠在台下抢拍",
+      "stages": [
+        "nature-05",
+        "nature-09",
+        "nature-22"
+      ],
+      "variants": [
+        [
+          "nature-01",
+          "nature-03"
+        ],
+        [
+          "nature-05",
+          "nature-09",
+          "nature-22"
+        ],
+        [
+          "nature-20",
+          "nature-23",
+          "nature-24"
+        ]
+      ]
+    },
+    "sprintOnly": []
+  }
+}

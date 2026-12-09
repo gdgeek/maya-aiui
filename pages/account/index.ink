@@ -3,7 +3,7 @@ import { bindingTicket, gameClient } from '../../network/client.js';
 import { scanBindingCode } from '../../network/scanner.js';
 import { getAgentDeviceId } from '../../network/device-identity.js';
 
-const scanGuide = '在微信小程序打开绑定二维码，再用眼镜扫描。';
+const scanGuide = '手机打开「码鸭制造」小程序，点「绑定眼镜」，按提示登录、授权手机号并获取绑定码。';
 const scanAction = { id: 'scan', label: '扫描绑定码' };
 const backAction = { id: 'back', label: '返回游戏' };
 const scanEntryGuardMs = 750;
@@ -68,7 +68,7 @@ export default {
     else if (target === '_current') {
       this.revision++;
       this.operation?.abort();
-      this.setData({ busy: false, scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击全屏开始扫码' });
+      this.setData({ busy: false, scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击镜腿触控板，进入全屏扫码' });
     }
   },
   refreshAccount() {
@@ -162,7 +162,7 @@ export default {
     this.refreshAccount();
   },
   openScanner() {
-    this.clearScanSound();
+    this.clearBindingFeedback();
     this.keyHeld = false;
     this.backKeyPending = false;
     this.scanExitKey = null;
@@ -172,6 +172,10 @@ export default {
     this.setData({ view: 'scan', scanPhase: this.data.bound ? 'success' : 'waiting',
       scanTitle: this.data.bound ? '眼镜已绑定' : '准备扫码', scanHint: '',
       status: this.data.bound ? '眼镜已绑定' : '正在准备相机' });
+    if (this.data.bound) {
+      this.bindingReturnTimer = setTimeout(() => this.exitScan(), bindingSuccessHoldMs);
+      return;
+    }
     return this.scan();
   },
   retryScan() {
@@ -206,7 +210,7 @@ export default {
     this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
-    this.setData({ busy: false, scanPhase: 'waiting' });
+    this.setData({ busy: false, scanPhase: this.data.bound ? 'success' : 'waiting' });
     if (this.bindEntry) wx.navigateBack();
     else this.showAccount();
   },
@@ -245,7 +249,7 @@ export default {
     }
     const viewportHeight = typeof window === 'undefined' ? 0 : Number(window.innerHeight);
     if (this.hostTarget === '_current' || (!this.hostTarget && viewportHeight > 0 && viewportHeight <= 170)) {
-      this.setData({ scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击全屏开始扫码' });
+      this.setData({ scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击镜腿触控板，进入全屏扫码' });
       return;
     }
     const revision = ++this.revision;
@@ -256,10 +260,10 @@ export default {
     try {
       const agentDeviceId = getAgentDeviceId();
       if (!this.visible || revision !== this.revision) return;
-      this.setData({ scanPhase: 'camera', scanTitle: '扫描绑定码', status: '将小程序绑定码对准框内' });
+      this.setData({ scanPhase: 'camera', scanTitle: '扫描绑定码', status: '允许相机访问，将手机二维码对准框内' });
       hintTimer = setTimeout(() => {
         if (this.visible && revision === this.revision) {
-          this.setData({ status: '还没识别到绑定码，请对准小程序里带倒计时的二维码' });
+          this.setData({ status: '还没识别到：调亮手机屏幕，避开反光并拿稳' });
         }
       }, scanHintDelayMs);
       const raw = await scanBindingCode({
@@ -273,7 +277,8 @@ export default {
       hintTimer = null;
       if (!this.visible || revision !== this.revision) return;
       this.playScanDetected();
-      this.setData({ scanPhase: 'binding', scanTitle: '正在绑定眼镜', status: '正在绑定眼镜…' });
+      this.setData({ scanPhase: 'binding', scanTitle: '正在绑定眼镜',
+        scanHint: '短提示音表示读到了二维码，请等待「眼镜绑定成功」后自动返回。', status: '已读到二维码，正在绑定眼镜…' });
       const saved = await gameClient.claim(raw, agentDeviceId, signal);
       if (!this.visible || revision !== this.revision) return;
       gameClient.acceptSession(saved);
@@ -286,8 +291,12 @@ export default {
           : this.data.scanPhase === 'camera' ? '扫码未完成' : '眼镜绑定失败';
         const status = error.code === 'DEVICE_ALREADY_BOUND' ? '这副眼镜已有绑定，请先在原微信账号的小程序解除绑定'
           : error.message || '本次操作未完成，请稍后重试';
-        this.setData({ scanPhase: 'error', scanTitle,
-          scanHint: '可以重新尝试，或返回游戏', status });
+        const scanHint = error.code === 'TICKET_EXPIRED'
+          ? '手机留在绑定码页等待新码；刷新失败点「重试获取绑定码」。单击退出后重新扫码。'
+          : error.code === 'DEVICE_ALREADY_BOUND'
+            ? '原微信账号在小程序首页点「解除眼镜绑定」，再用新账号获取绑定码。'
+            : '处理上方提示后，可点「重新尝试」；也可单击镜腿退出，再进入扫码页。';
+        this.setData({ scanPhase: 'error', scanTitle, scanHint, status });
       }
     } finally {
       if (hintTimer != null) clearTimeout(hintTimer);
@@ -396,14 +405,29 @@ export default {
     </view>
     <view ink:if="{{view === 'scan'}}" class="finder">
       <text class="finder-title">{{scanTitle}}</text>
-      <text class="finder-status">{{status}}</text>
-      <view ink:if="{{scanPhase === 'camera'}}" class="finder-frame"></view>
-      <text ink:if="{{scanHint}}" class="finder-hint">{{scanHint}}</text>
-      <view ink:if="{{scanPhase === 'error'}}" class="actions">
+      <text ink:if="{{!bound}}" class="finder-status">{{status}}</text>
+      <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device')}}" class="finder-card-guide">
+        <text>手机小程序点「绑定眼镜」</text>
+        <text>按提示登录、授权手机号，获取绑定码</text>
+      </view>
+      <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device' || scanPhase === 'camera')}}" class="finder-body">
+        <view ink:if="{{scanPhase === 'camera'}}" class="finder-frame"></view>
+        <view class="finder-guide">
+          <text>1. 手机打开「码鸭制造」小程序，点「绑定眼镜」，按提示登录、授权手机号。</text>
+          <text>2. 翻到最后一页获取绑定码；有「生成绑定码」就点一下。</text>
+          <text>3. 允许相机访问，将带倒计时的完整二维码对准框内，拿稳等待自动识别。</text>
+        </view>
+      </view>
+      <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device' || scanPhase === 'camera')}}" class="finder-notes">
+        <text>读到码会响短音，无需按键；等「眼镜绑定成功」自动返回。</text>
+        <text>扫不到：调亮手机屏幕、避开反光。码过期后，等手机自动刷新。</text>
+      </view>
+      <text ink:if="{{!bound && scanHint}}" class="finder-hint">{{scanHint}}</text>
+      <view ink:if="{{!bound && scanPhase === 'error'}}" class="actions">
         <button class="action finder-retry" bindtap="retryScan">重新尝试</button>
         <button class="action finder-return" bindtap="returnToGame">返回游戏</button>
       </view>
-      <text class="finder-exit" bindtap="exitScan">单击退出</text>
+      <text ink:if="{{!bound}}" class="finder-exit" bindtap="exitScan">单击镜腿退出扫码</text>
     </view>
     <text ink:if="{{view !== 'scan'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
   </view>
@@ -422,15 +446,21 @@ export default {
 .rank { width: 18px; }
 .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mine { font-size: 12px; line-height: 15px; color: #b8b8b8; }
-.finder { display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 6px; border: 1px solid #ffffff; }
+.finder { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid #ffffff; }
 .finder-title { font-size: 18px; font-weight: bold; line-height: 24px; text-align: center; }
 .finder-status { font-size: 14px; line-height: 19px; text-align: center; }
+.finder-card-guide { font-size: 12px; line-height: 17px; color: #cccccc; text-align: center; }
+.finder-body, .finder-notes, .finder-hint { display: none; }
+.finder-guide { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 13px; line-height: 18px; }
 .finder-hint { font-size: 13px; line-height: 18px; color: #cccccc; text-align: center; }
-.finder-frame { width: 116px; height: 74px; border: 2px solid #b8b8b8; }
+.finder-frame { width: 108px; height: 108px; flex-shrink: 0; border: 2px solid #b8b8b8; }
 .finder-retry, .finder-return { padding: 5px 12px; font-size: 14px; line-height: 19px; }
 .finder-exit { font-size: 12px; line-height: 16px; color: #cccccc; }
 @media (target: _blank) {
-  .finder { padding-top: 32px; gap: 12px; }
-  .finder-frame { width: 168px; height: 168px; }
+  .finder { padding: 12px 8px; gap: 8px; }
+  .finder-card-guide { display: none; }
+  .finder-body { display: flex; flex-direction: row; align-items: center; gap: 12px; align-self: stretch; }
+  .finder-notes { display: flex; flex-direction: column; gap: 4px; align-self: stretch; font-size: 12px; line-height: 17px; color: #cccccc; }
+  .finder-hint { display: flex; }
 }
 </style>

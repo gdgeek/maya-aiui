@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createSprintCueState, sprintCueDuration } from '../pages/index/sprint-cue.js';
-import { chapters } from '../pages/index/catalog.js';
+import { campaignStages, chapters } from '../pages/index/catalog.js';
 import { sprint, sprintProfile } from '../pages/index/sprint.js';
 import { freshScore } from '../pages/index/score-run.js';
 import { sprintPracticeGames } from '../pages/index/sprint-lessons.js';
@@ -141,20 +141,16 @@ test('real sprint preparation remembers mechanisms through help and background, 
   assert.equal(page.cueDuration, 700);
 });
 
-test('campaign preparation keeps its existing opening and ordinary cue timing', async () => {
+test('campaign preparation gives each different rule time to read without using sprint learning cues', async () => {
   const { page } = await loadGame();
-  const chapter = chapters[0];
   page.mode = 'campaign';
-  page.chapter = chapter;
-  page.order = chapter.games;
-  page.run = { loop: 1, chapter: 0, offset: 0, seed: 1 };
   page.scoring = freshScore();
   page.lives = 4;
-  page.roundIndex = 0;
+  page.campaignStage = campaignStages[0];
   page.prepareRound(100);
   assert.equal(page.cueDuration, 520);
-  page.roundIndex = 1;
+  page.campaignStage = campaignStages[1];
   page.prepareRound(200);
-  assert.equal(page.cueDuration, 340);
+  assert.equal(page.cueDuration, 520);
   assert.equal(page.sprintCue, undefined);
 });

@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "campaign": [
+    { "id": "moon", "tier": 0, "duration": 5200 },
+    { "id": "lamp-blanket", "tier": 0, "duration": 6200, "openingLesson": "two-tap" },
+    { "id": "count", "tier": 1, "duration": 5800 },
+    { "id": "strange-01", "tier": 0, "duration": 5200, "instruction": "印章一样就点，不同就等到结束" },
+    { "id": "strange-03", "tier": 0, "duration": 5200 },
+    { "id": "strange-02", "tier": 0, "duration": 5800 },
+    { "id": "strange-12", "tier": 0, "duration": 5800, "instruction": "同印选勾，不同选叉，点一下切换" },
+    { "id": "reality-01", "tier": 0, "duration": 5400 },
+    { "id": "reality-03", "tier": 0, "duration": 6800 },
+    { "id": "reality-02", "tier": 1, "duration": 6800 },
+    { "id": "retro-02", "tier": 1, "duration": 6200, "instruction": "点一下开机，等灯亮再点确认" },
+    { "id": "retro-03", "tier": 1, "duration": 6600 },
+    { "id": "retro-04", "tier": 1, "duration": 6600 },
+    { "id": "scifi-01", "tier": 1, "duration": 7200 },
+    { "id": "scifi-04", "tier": 1, "duration": 6800 },
+    { "id": "iq-01", "tier": 0, "duration": 6400 },
+    { "id": "iq-04", "tier": 0, "duration": 6400, "instruction": "记住图案，重现相同就点，变了就等" },
+    { "id": "iq-02", "tier": 0, "duration": 7200 },
+    { "id": "iq-03", "tier": 0, "duration": 7200 }
+  ],
+  "practice": {
+    "intro": {
+      "types": [
+        "timing",
+        "timing",
+        "timing"
+      ]
+    },
+    "sports": {
+      "types": [
+        "move-jump",
+        "move-lanes",
+        "move-dash"
+      ]
+    },
+    "strange": {
+      "types": [
+        "strange-seal",
+        "strange-steady",
+        "strange-vote"
+      ]
+    },
+    "sciFi": {
+      "types": [
+        "reflection",
+        "routing",
+        "stabilizer"
+      ]
+    },
+    "retro": {
+      "types": [
+        "wake",
+        "selector",
+        "confirm"
+      ]
+    },
+    "reality": {
+      "types": [
+        "elbow",
+        "quota",
+        "stencil"
+      ]
+    },
+    "nature": {
+      "types": [
+        "beat-follow",
+        "beat-answer",
+        "beat-duet"
+      ],
+      "expert": [
+        "beat-duet",
+        "beat-answer",
+        "beat-follow"
+      ]
+    },
+    "iq": {
+      "types": [
+        "iq-position",
+        "iq-sequence",
+        "iq-compare"
+      ]
+    },
+    "mixed": {
+      "types": [
+        "catch",
+        "dial",
+        "pair"
+      ]
+    }
+  },
+  "sprint": {
+    "opening": [
+      {
+        "id": "moon",
+        "duration": 4700
+      },
+      {
+        "id": "monday",
+        "duration": 4550
+      },
+      {
+        "id": "bill-pop",
+        "duration": 4400
+      },
+      {
+        "id": "tune",
+        "duration": 4300
+      },
+      {
+        "id": "match",
+        "duration": 4250
+      },
+      {
+        "id": "verify",
+        "duration": 4100
+      },
+      {
+        "id": "lamp-blanket",
+        "duration": 4500,
+        "lesson": "two-tap"
+      },
+      {
+        "id": "strange-01",
+        "duration": 4000
+      },
+      {
+        "id": "bridge",
+        "duration": 3900
+      },
+      {
+        "id": "intro-a01",
+        "duration": 3800
+      },
+      {
+        "id": "recall",
+        "duration": 3650
+      }
+    ],
+    "disabled": []
+  }
+}

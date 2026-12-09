@@ -2,6 +2,7 @@ import { workshopChapters } from './chapter-workshop.js';
 import { movementChapters } from './chapter-movement.js';
 import { machineChapters } from './chapter-machines.js';
 import { decisionChapters } from './chapter-decisions.js';
+import { gameData } from './game-data.generated.js';
 
 const routes = { ...workshopChapters, ...movementChapters, ...machineChapters, ...decisionChapters };
 const entries = [
@@ -19,5 +20,21 @@ const entries = [
 export const chapters = entries.map(([id, title, scene, prop, motion]) => ({
   ...routes[id], id, title, scene, prop, motion,
 }));
+
+const gameIds = new Set();
+const ordinaryGames = new Map();
+for (const chapter of chapters) {
+  for (const game of [...chapter.games, ...(chapter.sprintOnly || []), chapter.boss]) {
+    if (gameIds.has(game.id)) throw new Error(`content/games · 重复的关卡 ID ${game.id}`);
+    gameIds.add(game.id);
+  }
+  for (const game of chapter.games) ordinaryGames.set(game.id, { chapter, game });
+}
+
+export const campaignStages = gameData.catalog.campaign.map(({ id, ...profile }) => {
+  const entry = ordinaryGames.get(id);
+  if (!entry) throw new Error(`catalog.json · 战役关卡不存在 ${id}`);
+  return { ...entry, ...profile };
+});
 
 export const stageCount = chapters.reduce((total, chapter) => total + chapter.games.length + 1, 0);

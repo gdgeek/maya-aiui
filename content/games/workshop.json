@@ -1,0 +1,1436 @@
+{
+  "intro": {
+    "focus": "时机",
+    "games": [
+      {
+        "id": "moon",
+        "title": "寄出月亮！",
+        "winLine": "客户：运费按地球算。",
+        "loseLine": "客户：请赔一颗月亮。",
+        "type": "builtin"
+      },
+      {
+        "id": "monday",
+        "title": "退回周一！",
+        "winLine": "老板：那周二照常开会。",
+        "loseLine": "周一已自动续费。",
+        "type": "builtin"
+      },
+      {
+        "id": "bill-pop",
+        "title": "戳爆电费！",
+        "winLine": "账单爆了，账还在。",
+        "loseLine": "爆的是码鸭的预算。",
+        "type": "builtin"
+      },
+      {
+        "id": "tune",
+        "title": "让闹钟闭嘴",
+        "winLine": "闹钟申请了病假",
+        "loseLine": "AI给它排了晨会",
+        "type": "builtin"
+      },
+      {
+        "id": "lamp-blanket",
+        "title": "给路灯盖被！",
+        "winLine": "路灯已准时打卡。",
+        "loseLine": "路灯投诉昼夜颠倒。",
+        "type": "builtin"
+      },
+      {
+        "id": "bridge",
+        "title": "截住辞职信",
+        "winLine": "辞职信已撤回",
+        "loseLine": "它已经下班了",
+        "type": "builtin"
+      },
+      {
+        "id": "match",
+        "title": "截住滑走的袜子",
+        "winLine": "另一只正在赶来",
+        "loseLine": "它今天单穿",
+        "type": "catch",
+        "prop": "sock",
+        "params": {
+          "target": 0.59,
+          "width": 0.14,
+          "direction": -1
+        }
+      },
+      {
+        "id": "verify",
+        "title": "给泡面停热水",
+        "winLine": "面硬得刚刚好",
+        "loseLine": "面没喝饱，你先等会",
+        "type": "meter",
+        "prop": "cup",
+        "params": {
+          "target": 0.52,
+          "width": 0.14,
+          "cycles": 1
+        }
+      },
+      {
+        "id": "count",
+        "title": "给水壶止嗝",
+        "winLine": "水壶喝了口水",
+        "loseLine": "码鸭也被传染了",
+        "type": "builtin"
+      },
+      {
+        "id": "recall",
+        "title": "盖章别盖到手",
+        "winLine": "甲方手上清清白白",
+        "loseLine": "这一章盖在老板手上了",
+        "type": "dial",
+        "prop": "ticket",
+        "params": {
+          "target": 0.52,
+          "width": 0.14,
+          "reverse": true
+        }
+      },
+      {
+        "id": "intro-a01",
+        "title": "抢救最后一张工单",
+        "winLine": "差点成为历史遗留",
+        "loseLine": "工单已经去财务了",
+        "type": "catch",
+        "prop": "ticket",
+        "params": {
+          "target": 0.69,
+          "width": 0.12,
+          "direction": -1
+        }
+      },
+      {
+        "id": "intro-a02",
+        "title": "别让工位爆灯",
+        "winLine": "亮度刚够摸鱼",
+        "loseLine": "隔壁以为开演唱会",
+        "type": "meter",
+        "prop": "lamp",
+        "params": {
+          "target": 0.68,
+          "width": 0.14,
+          "cycles": 2
+        }
+      }
+    ],
+    "boss": {
+      "id": "boss",
+      "title": "给上线按钮踩点",
+      "winLine": "按钮没坏，码鸭手还在",
+      "loseLine": "上线时间改到昨晚了",
+      "type": "builtin"
+    }
+  },
+  "reality": {
+    "focus": "装配",
+    "minDuration": 3200,
+    "games": [
+      {
+        "id": "reality-01",
+        "title": "接好保温杯水管",
+        "type": "elbow",
+        "prop": "cup",
+        "params": {
+          "practice": true
+        },
+        "winLine": "保温杯通了，还保密",
+        "loseLine": "水走进了码鸭的袖口"
+      },
+      {
+        "id": "reality-02",
+        "title": "凑齐桌上的两只袜子",
+        "type": "quota",
+        "prop": "sock",
+        "params": {
+          "batches": [
+            1,
+            2,
+            3
+          ],
+          "goal": 2
+        },
+        "winLine": "两只这回都姓左",
+        "loseLine": "洗衣机只收双数"
+      },
+      {
+        "id": "reality-03",
+        "title": "补一格咖啡单",
+        "type": "stencil",
+        "prop": "cup",
+        "params": {
+          "cells": 3,
+          "changes": 1
+        },
+        "winLine": "咖啡终于对到人了",
+        "loseLine": "拿的是客户的咖啡"
+      },
+      {
+        "id": "reality-04",
+        "title": "接好生日蛋糕蜡管",
+        "type": "elbow",
+        "prop": "gift",
+        "params": {
+          "turns": 2
+        },
+        "winLine": "一边漏风一边吹灭了",
+        "loseLine": "生日愿望进了暖气管"
+      },
+      {
+        "id": "reality-05",
+        "title": "给午餐盒凑四个角",
+        "type": "quota",
+        "prop": "box",
+        "params": {
+          "batches": [
+            3,
+            5,
+            1
+          ],
+          "goal": 4
+        },
+        "winLine": "盒子方了，饭依然是圆的",
+        "loseLine": "盒子长出了第五个角"
+      },
+      {
+        "id": "reality-06",
+        "title": "照图拼好鞋扣",
+        "type": "stencil",
+        "prop": "shoe",
+        "params": {
+          "cells": 3,
+          "changes": 2
+        },
+        "winLine": "两只鞋终于同意出门",
+        "loseLine": "门槛先把鞋扣解开了"
+      },
+      {
+        "id": "reality-07",
+        "title": "接通猫碗冲洗器",
+        "type": "elbow",
+        "prop": "cat",
+        "params": {
+          "turns": 3
+        },
+        "winLine": "猫同意下周试用",
+        "loseLine": "冲洗器突然冲猫"
+      },
+      {
+        "id": "reality-08",
+        "title": "装满早餐机的空格",
+        "type": "quota",
+        "prop": "burger",
+        "params": {
+          "batches": [
+            2,
+            5,
+            1,
+            3
+          ],
+          "goal": 4
+        },
+        "winLine": "给老板留了一个空气汉堡",
+        "loseLine": "多出来的夹进面包里了"
+      },
+      {
+        "id": "reality-09",
+        "title": "照清单压好三枚发票",
+        "type": "stencil",
+        "prop": "ticket",
+        "params": {
+          "cells": 3,
+          "changes": 3
+        },
+        "winLine": "报销装完，钱还没到",
+        "loseLine": "发票给了财务三个叉"
+      },
+      {
+        "id": "reality-10",
+        "title": "给鱼发齐工牌",
+        "type": "quota",
+        "prop": "fish",
+        "params": {
+          "batches": [
+            2,
+            1,
+            4
+          ],
+          "goal": 5
+        },
+        "winLine": "每条鱼都有身份",
+        "loseLine": "鱼排队领了两遍"
+      },
+      {
+        "id": "reality-11",
+        "title": "把门把手装回原位",
+        "type": "elbow",
+        "prop": "key",
+        "params": {
+          "turns": 2
+        },
+        "winLine": "从会议室里找回了出口",
+        "loseLine": "门把手装在门里面了"
+      },
+      {
+        "id": "reality-12",
+        "title": "配对四张外卖标签",
+        "type": "stencil",
+        "prop": "burger",
+        "params": {
+          "cells": 4,
+          "changes": 1
+        },
+        "winLine": "终于把没辣贴到没辣那份",
+        "loseLine": "第一份是辣椒蘸辣椒"
+      },
+      {
+        "id": "reality-13",
+        "title": "拼好饮水机排水口",
+        "type": "elbow",
+        "prop": "bottle",
+        "params": {
+          "turns": 1
+        },
+        "winLine": "不需要在桌下划船了",
+        "loseLine": "水流向了考勤机"
+      },
+      {
+        "id": "reality-14",
+        "title": "把书盒空隙装满",
+        "type": "quota",
+        "prop": "book",
+        "params": {
+          "batches": [
+            2,
+            4,
+            3
+          ],
+          "goal": 6
+        },
+        "winLine": "夹页里还有上次的周报",
+        "loseLine": "盒盖已经表示不同意"
+      },
+      {
+        "id": "reality-15",
+        "title": "照蓝图装四盏电梯灯",
+        "type": "stencil",
+        "prop": "bell",
+        "params": {
+          "cells": 4,
+          "changes": 2
+        },
+        "winLine": "二楼亮了，电梯还在一楼",
+        "loseLine": "一亮灯就开始倒数"
+      },
+      {
+        "id": "reality-16",
+        "title": "接回地下车库排气管",
+        "type": "elbow",
+        "prop": "car",
+        "params": {
+          "turns": 3
+        },
+        "winLine": "终于不用把废话排到楼上",
+        "loseLine": "空气一路游到一层"
+      },
+      {
+        "id": "reality-17",
+        "title": "拼出雨天缺的六格",
+        "type": "quota",
+        "prop": "umbrella",
+        "params": {
+          "batches": [
+            4,
+            1,
+            5,
+            2
+          ],
+          "goal": 6
+        },
+        "winLine": "保住了两只鞋",
+        "loseLine": "最外面那格还在漏"
+      },
+      {
+        "id": "reality-18",
+        "title": "照停车图装好车挡",
+        "type": "stencil",
+        "prop": "cone",
+        "params": {
+          "cells": 4,
+          "changes": 3
+        },
+        "winLine": "车挡停在自己的车位",
+        "loseLine": "给推车留了轿车位"
+      },
+      {
+        "id": "reality-19",
+        "title": "把纸杯按箱装齐",
+        "type": "quota",
+        "prop": "cup",
+        "params": {
+          "batches": [
+            3,
+            1,
+            2,
+            4
+          ],
+          "goal": 7
+        },
+        "winLine": "纸杯终于能一起搬家",
+        "loseLine": "还有一个杯子挤在外面"
+      },
+      {
+        "id": "reality-20",
+        "title": "拼回打印机进纸弯头",
+        "type": "elbow",
+        "prop": "chip",
+        "params": {},
+        "winLine": "纸不必从办公室后门进了",
+        "loseLine": "进纸槽只吃回形针"
+      },
+      {
+        "id": "reality-21",
+        "title": "照着邻居的门灯接线",
+        "type": "stencil",
+        "prop": "lamp",
+        "params": {
+          "cells": 4,
+          "changes": 4
+        },
+        "winLine": "邻居说现在门认识你了",
+        "loseLine": "装成了隔壁楼的楼道"
+      },
+      {
+        "id": "reality-22",
+        "title": "给矿泉水凑齐七瓶",
+        "type": "quota",
+        "prop": "bottle",
+        "params": {
+          "batches": [
+            5,
+            2,
+            3,
+            1
+          ],
+          "goal": 7
+        },
+        "winLine": "第七瓶成功摸到鱼",
+        "loseLine": "瓶子宁愿继续单着"
+      },
+      {
+        "id": "reality-23",
+        "title": "给雨伞接回雨水旁路",
+        "type": "elbow",
+        "prop": "umbrella",
+        "params": {},
+        "winLine": "雨水走自己的道",
+        "loseLine": "雨走进了茶水间"
+      },
+      {
+        "id": "reality-24",
+        "title": "交付四格绿植浇水台",
+        "type": "stencil",
+        "prop": "plant",
+        "params": {
+          "cells": 4,
+          "changes": 3
+        },
+        "winLine": "四盆都想起名字了",
+        "loseLine": "第三盆把雨浇到了第四盆"
+      }
+    ],
+    "boss": {
+      "id": "boss-reality",
+      "title": "拼装全自动茶水间",
+      "winLine": "茶水间验收了，老板想给你接个水龙头",
+      "loseLine": "茶水间考核打翻了",
+      "type": "assembly-boss",
+      "stages": [
+        "reality-16",
+        "reality-17",
+        "reality-21"
+      ],
+      "partCounts": [
+        2,
+        3,
+        3
+      ]
+    }
+  },
+  "mixed": {
+    "focus": "连招",
+    "minDuration": 3900,
+    "games": [
+      {
+        "id": "mixed-01",
+        "title": "发布一份空预算",
+        "winLine": "钱没批，空盒先上线",
+        "loseLine": "预算连盒子都没买到",
+        "type": "relay",
+        "prop": "box",
+        "stages": [
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.42,
+              "width": 0.2,
+              "direction": 1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.59
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 0
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-02",
+        "title": "给夜班灯塔做两次质检",
+        "winLine": "凌晨三点成功叫醒对岸",
+        "loseLine": "对岸说还没上班",
+        "type": "relay",
+        "prop": "lamp",
+        "stages": [
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.7
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-03",
+        "title": "验猫老板的工牌",
+        "winLine": "它有两张，一张用来摸鱼",
+        "loseLine": "猫老板给你打了个叉",
+        "type": "relay",
+        "prop": "cat",
+        "stages": [
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.27,
+              "chance": 0.48
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.42,
+              "width": 0.2,
+              "direction": -1
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.546,
+              "width": 0.2,
+              "reverse": false
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-04",
+        "title": "给工位做一场升旗",
+        "winLine": "旗上写的是可以下班",
+        "loseLine": "班还没下，旗先下了",
+        "type": "relay",
+        "prop": "flag",
+        "stages": [
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.609,
+              "width": 0.2,
+              "reverse": true
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 0
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.609,
+              "width": 0.2,
+              "direction": -1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-05",
+        "title": "先验再点生日蜡烛",
+        "winLine": "码鸭许愿下一个需求不改",
+        "loseLine": "两次生日只吹灭一次",
+        "type": "relay",
+        "prop": "gift",
+        "stages": [
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 1
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.27,
+              "chance": 0.7
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-06",
+        "title": "把账单投进传送门",
+        "winLine": "账单要下月才会抵达",
+        "loseLine": "左边出账单，右边又进来",
+        "type": "relay",
+        "prop": "bill",
+        "stages": [
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.483,
+              "width": 0.2,
+              "direction": -1
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.609,
+              "width": 0.2,
+              "reverse": false
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.7
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-07",
+        "title": "给火箭抢个发射证",
+        "winLine": "发射高度：办公室靠背",
+        "loseLine": "证办成了空调保修单",
+        "type": "relay",
+        "prop": "rocket",
+        "stages": [
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 0
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.59
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "direction": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-08",
+        "title": "用暗号领午餐",
+        "winLine": "汉堡带薪躲午休",
+        "loseLine": "空调拿走了最后一片",
+        "type": "relay",
+        "prop": "burger",
+        "stages": [
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.483,
+              "width": 0.17,
+              "direction": 1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.7
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-09",
+        "title": "给松动的芯片做复检",
+        "winLine": "它故障得很稳定",
+        "loseLine": "重启画面比故障更长",
+        "type": "relay",
+        "prop": "chip",
+        "stages": [
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.27,
+              "chance": 0.48
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "reverse": true
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.46,
+              "width": 0.235,
+              "cycles": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-10",
+        "title": "给一打雨鞋办通行",
+        "winLine": "左右脚同意共走",
+        "loseLine": "两只鞋各走各的",
+        "type": "relay",
+        "prop": "shoe",
+        "stages": [
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 0
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.609,
+              "width": 0.17,
+              "direction": 1
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-11",
+        "title": "给插头验方向和电流",
+        "winLine": "插座终于有了社交活动",
+        "loseLine": "它俩相斥得很礼貌",
+        "type": "relay",
+        "prop": "bolt",
+        "stages": [
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "reverse": false
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-12",
+        "title": "给幽灵开加班证明",
+        "winLine": "证明上只有一张工牌",
+        "loseLine": "连加班时间都是透明的",
+        "type": "relay",
+        "prop": "ghost",
+        "stages": [
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.48
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 2,
+              "distractors": 2
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.609,
+              "width": 0.17,
+              "reverse": true
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-13",
+        "title": "让伞下岗前接好最后一场雨",
+        "winLine": "云开了个离岗证明",
+        "loseLine": "雨倒着下回了天上",
+        "type": "relay",
+        "prop": "umbrella",
+        "stages": [
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.42,
+              "width": 0.17,
+              "direction": 1
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 0
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-14",
+        "title": "替灯泡验岗再发工资",
+        "winLine": "拿工资照的还是老板",
+        "loseLine": "灯泡提出辞职",
+        "type": "relay",
+        "prop": "lamp",
+        "stages": [
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.27,
+              "chance": 0.59
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-15",
+        "title": "给全办公室倒好同款茶",
+        "winLine": "茶叶建议迎接下一轮",
+        "loseLine": "杯子一直倒着站",
+        "type": "relay",
+        "prop": "cup",
+        "stages": [
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "reverse": false
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.42,
+              "width": 0.17,
+              "direction": -1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.27,
+              "chance": 0.7
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-16",
+        "title": "把抽屉分成同款发票",
+        "winLine": "上一代发票还没报完",
+        "loseLine": "财务来拿走了抽屉",
+        "type": "relay",
+        "prop": "ticket",
+        "stages": [
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 0
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.483,
+              "width": 0.17,
+              "reverse": false
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.609,
+              "width": 0.17,
+              "direction": -1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-17",
+        "title": "给安全帽发试戴证",
+        "winLine": "鹅的发型顺利通过",
+        "loseLine": "证还没下来，帽子已飞走",
+        "type": "relay",
+        "prop": "hat",
+        "stages": [
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.42,
+              "width": 0.17,
+              "reverse": false
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.59
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-18",
+        "title": "想办法让门铃送达",
+        "winLine": "敲开的是昨天的门",
+        "loseLine": "今天的门刚请假",
+        "type": "relay",
+        "prop": "bell",
+        "stages": [
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.483,
+              "width": 0.17,
+              "direction": -1
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 2
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.483,
+              "width": 0.17,
+              "reverse": true
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-19",
+        "title": "校准来路不明的王冠",
+        "winLine": "王位只够坐一只鸭",
+        "loseLine": "国王先换桌了",
+        "type": "relay",
+        "prop": "crown",
+        "stages": [
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.46,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.42,
+              "width": 0.17,
+              "reverse": true
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "direction": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-20",
+        "title": "核验绿植浇水计划",
+        "winLine": "浇到周五，不影响午休",
+        "loseLine": "根部正在申请游泳池",
+        "type": "relay",
+        "prop": "plant",
+        "stages": [
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.48
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.46,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 2
+      },
+      {
+        "id": "mixed-21",
+        "title": "让替身软盘通过三道工序",
+        "winLine": "系统提示：已存入下周",
+        "loseLine": "原件认为自己才是替身",
+        "type": "relay",
+        "prop": "disk",
+        "stages": [
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 2
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "direction": -1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.27,
+              "chance": 0.7
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 3
+      },
+      {
+        "id": "mixed-22",
+        "title": "把风速写进三张审批",
+        "winLine": "风吹走了审批，项目通过",
+        "loseLine": "回形针拿出去当锚了",
+        "type": "relay",
+        "prop": "flag",
+        "stages": [
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.5900000000000001,
+              "width": 0.235,
+              "cycles": 1
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 0
+            }
+          },
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.483,
+              "width": 0.17,
+              "reverse": true
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 3
+      },
+      {
+        "id": "mixed-23",
+        "title": "追上会换三次需求的叶子",
+        "winLine": "叶子说下次不走纸质流程",
+        "loseLine": "已经找不到哪一版是绿的",
+        "type": "relay",
+        "prop": "leaf",
+        "stages": [
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.546,
+              "width": 0.17,
+              "direction": 1
+            }
+          },
+          {
+            "type": "judge",
+            "params": {
+              "reveal": 0.4,
+              "chance": 0.59
+            }
+          },
+          {
+            "type": "meter",
+            "params": {
+              "target": 0.46,
+              "width": 0.235,
+              "cycles": 1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 3
+      },
+      {
+        "id": "mixed-24",
+        "title": "给未来的门锁三次测试",
+        "winLine": "门终于知道自己是出口",
+        "loseLine": "钥匙和门暂时不做同事",
+        "type": "relay",
+        "prop": "key",
+        "stages": [
+          {
+            "type": "dial",
+            "params": {
+              "target": 0.609,
+              "width": 0.17,
+              "reverse": true
+            }
+          },
+          {
+            "type": "pair",
+            "params": {
+              "slots": 3,
+              "distractors": 2
+            }
+          },
+          {
+            "type": "catch",
+            "params": {
+              "target": 0.609,
+              "width": 0.17,
+              "direction": -1
+            }
+          }
+        ],
+        "partCounts": [
+          1,
+          2,
+          3
+        ],
+        "fallbackCount": 3
+      }
+    ],
+    "boss": {
+      "id": "boss-mixed",
+      "title": "上线前最后三次改稿",
+      "winLine": "终于上线！AI：我没拿生产权限。",
+      "loseLine": "AI：刚刚哪一版才是最终版？",
+      "type": "relay",
+      "prop": "rocket",
+      "stages": [
+        {
+          "type": "catch",
+          "params": {
+            "target": 0.609,
+            "width": 0.17,
+            "direction": -1
+          }
+        },
+        {
+          "type": "dial",
+          "params": {
+            "target": 0.483,
+            "width": 0.17,
+            "reverse": false
+          }
+        },
+        {
+          "type": "pair",
+          "params": {
+            "slots": 3,
+            "distractors": 2
+          }
+        }
+      ],
+      "partCounts": [
+        2,
+        3,
+        3
+      ],
+      "fallbackCount": 3
+    }
+  }
+}
