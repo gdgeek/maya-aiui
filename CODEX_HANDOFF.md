@@ -21,10 +21,8 @@ git clone --branch main https://github.com/42task/maya-server.git leqi-platform
 已有克隆先在两仓运行 `git status --short --branch`，并保留已有工作。然后从共同父目录执行以下命令，把本地 `main` 快进到远程 `main`。如果拉取提示分支已分叉，先检查两个分支各自的提交。
 
 ```sh
-git -C xin-hao-ji-xiu switch main
-git -C xin-hao-ji-xiu pull --ff-only origin main
-git -C leqi-platform switch main
-git -C leqi-platform pull --ff-only origin main
+git -C xin-hao-ji-xiu switch main && git -C xin-hao-ji-xiu pull --ff-only origin main
+git -C leqi-platform switch main && git -C leqi-platform pull --ff-only origin main
 ```
 
 在 Codex 中打开共同父目录 `maya-workspace`，可用下面的文字作为新电脑的第一条指令。
