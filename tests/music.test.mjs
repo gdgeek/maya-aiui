@@ -285,7 +285,8 @@ test('the actual game updates music for rounds and feedback and forwards page li
   await page.startSprint(0);
   assert.equal(page.phase, 'cue');
   assert.deepEqual(latest(), ['setTrack', 'workshop', { ducked: false }]);
-  page.update(page.phaseAt + page.cueDuration);
+  // A fractional performance.now() can round elapsed time just below the cue boundary.
+  page.update(page.phaseAt + page.cueDuration + 1);
   assert.equal(page.phase, 'playing');
   page.finishRound(true, page.phaseAt + 100);
   assert.deepEqual(latest(), ['setTrack', 'workshop', { ducked: true }]);
