@@ -16,7 +16,7 @@ import { getAgentDeviceId } from '../../network/device-identity.js';
 import { createScoreSession } from '../../network/score-session.js';
 import { createMusicPlayer, musicTrackForState } from './music.js';
 import { createAnnouncer } from './announcer.js';
-import { startupWeeklyFeedback, resultWeeklyFeedback } from './weekly-feedback.js';
+import { startupWeeklyFeedback, resultWeeklyFeedback, resultChallengeLabel } from './weekly-feedback.js';
 import { createWeeklyRankHeader } from './weekly-rank-header.js';
 import { drawHud } from './hud.js';
 import { drawNetworkModal } from './network-modal.js';
@@ -359,6 +359,7 @@ export default {
     this.weeklyIntroDone = false;
     this.weeklyIntroLabel = '';
     this.weeklyRequest = null;
+    this.challengeReceipt = null;
     this.weeklyOutcome = null;
     this.weeklyOutcomeOwner = '';
     this.weeklyOutcomeAnnounced = false;
@@ -404,6 +405,7 @@ export default {
     }
     this.syncMusic();
     this.music.resume();
+    this.announceWeeklyResult();
     if (this.context) {
       if (this.phase === 'ready') {
         this.restoreDeviceSession();
@@ -417,7 +419,6 @@ export default {
       this.queueFrame();
     }
     if (this.phase === 'ready') this.loadWeeklyWelcome();
-    else this.announceWeeklyResult();
   },
 
   onReady() {
@@ -429,6 +430,7 @@ export default {
   },
 
   onHide() {
+    this.cancelChallengeExpiry();
     this.campaigns.sync().catch(() => {});
     this.visible = false;
     this.cancelHelpInput();
@@ -453,6 +455,7 @@ export default {
   },
 
   onUnload() {
+    this.cancelChallengeExpiry();
     this.unloaded = true;
     this.pauseStartupIntro();
     this.startupPresentation = null;
@@ -1133,6 +1136,8 @@ export default {
   },
 
   showHome(time) {
+    this.cancelChallengeExpiry();
+    this.challengeReceipt = null;
     this.cancelHelpInput();
     this.helpReturn = null;
     const checking = !this.offline && this.accountAccessBlocked();
@@ -1182,7 +1187,9 @@ export default {
     if (this.offline || this.accountAccessBlocked() || !campaignBound(gameClient.session())) { this.showHome(time); return; }
     this.cancelExitIntent();
     this.cancelWeeklyWelcome();
+    this.cancelChallengeExpiry();
     this.announcer.cancel();
+    this.challengeReceipt = null;
     this.weeklyOutcome = null;
     this.weeklyOutcomeOwner = '';
     this.weeklyOutcomeAnnounced = false;
@@ -1210,8 +1217,31 @@ export default {
     }
   },
 
+  cancelChallengeExpiry() {
+    if (this.challengeExpiry != null) clearTimeout(this.challengeExpiry);
+    this.challengeExpiry = null;
+  },
+
+  refreshChallenge() {
+    this.cancelChallengeExpiry();
+    if (!this.challengeReceipt || this.phase !== 'sprintResult') return;
+    const current = this.visible && this.weeklyOutcomeOwner === sessionStamp(gameClient.session());
+    const label = current && resultChallengeLabel(this.challengeReceipt);
+    this.setData({ right: label || this.cloudMessage });
+    if (!label) return;
+    // A bound result can remain static across midnight. Recheck once at the
+    // boundary and again on returning from the background or help.
+    const delay = Math.max(1, Date.parse(this.challengeReceipt.weekly.end) - Date.now());
+    this.challengeExpiry = setTimeout(() => {
+      if (this.unloaded || !this.visible || this.phase !== 'sprintResult') return;
+      this.refreshChallenge();
+      if (this.context) this.paint(now());
+    }, delay);
+  },
+
   refreshResultActions(time = now(), resetSelection = false) {
     if (this.phase !== 'sprintResult') return;
+    this.refreshChallenge();
     const checking = !this.offline && this.accountAccessBlocked();
     const showBinding = !this.offline && !checking && !gameClient.session();
     const showChoices = this.offline || showBinding;
@@ -1242,7 +1272,9 @@ export default {
     if (this.entering || this.data.introImage || this.data.networkTitle) return;
     this.cancelExitIntent();
     this.cancelWeeklyWelcome();
+    this.cancelChallengeExpiry();
     this.announcer.cancel();
+    this.challengeReceipt = null;
     this.weeklyOutcome = null;
     this.weeklyOutcomeOwner = '';
     this.weeklyOutcomeAnnounced = false;
@@ -1490,7 +1522,8 @@ export default {
   },
 
   submitSprintResult() {
-    if (this.scores.active()) {
+    const run = this.scores.active();
+    if (run) {
       const owner = sessionStamp(gameClient.session());
       const serial = this.resultSerial;
       this.cloudMessage = '正在上传本局…';
@@ -1501,9 +1534,20 @@ export default {
         this.weeklyOutcome = result;
         this.weeklyOutcomeOwner = owner;
         const ranked = typeof result?.rank === 'number' && Number.isSafeInteger(result.rank) && result.rank > 0;
-        this.cloudMessage = result ? ranked ? `本局上榜 #${result.rank}` : '本局已记录' : '本地分';
-        if (this.phase === 'sprintResult') this.setData({ right: this.cloudMessage });
-        this.announceWeeklyResult();
+        const matched = owner && run.runId && result?.runId === run.runId;
+        this.challengeReceipt = matched && result.challenge ? result : null;
+        const saved = matched && result.cartridgeSaved === true;
+        this.cloudMessage = saved ? `小程序看周卡带${ranked ? ' · 总榜' + result.rank : ''}`
+          : result ? ranked ? `本局上榜 #${result.rank}` : '本局已记录' : '本地分';
+        if (this.phase === 'sprintResult') {
+          if (this.challengeReceipt) this.refreshChallenge();
+          else this.setData({ right: this.cloudMessage });
+          this.announceWeeklyResult();
+          // A static result has no animation frame. An unchanged rank may not repaint it either.
+          if (this.visible && this.context) {
+            try { this.paint(now()); } catch { /* A display failure must not mark a saved result pending. */ }
+          }
+        }
       }).catch(error => {
         const current = sessionStamp(gameClient.session());
         if (this.unloaded || (current && current !== owner) || serial !== this.resultSerial) return;

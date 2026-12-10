@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startupWeeklyFeedback, resultWeeklyFeedback } from '../pages/index/weekly-feedback.js';
+import { startupWeeklyFeedback, resultWeeklyFeedback, resultChallengeLabel } from '../pages/index/weekly-feedback.js';
 
 const window = { start: '2026-12-06T16:00:00.000Z', end: '2026-12-13T16:00:00.000Z' };
 const clock = () => Date.parse('2026-12-08T06:00:00.000Z');
@@ -98,4 +98,42 @@ test('an invalid clock does not allow stale speech or interrupt the game', () =>
     assert.equal(startupWeeklyFeedback(board(), badClock), null);
     assert.equal(resultWeeklyFeedback(result(), badClock), null);
   }
+});
+
+const challengeResult = overrides => ({
+  ...result({ improved: false, rank: null }),
+  challenge: { kind: 'score', goal: 15, value: 12, weekStartsAt: window.start, ...overrides },
+});
+
+test('weekly challenges use the supplied aggregate, independently of weekly improvement and public rank', () => {
+  for (const [kind, gap, reached] of [
+    ['score', '周目标差3分', '分数已达标'],
+    ['combo', '连击还差3', '连击已达标'],
+    ['boss', '首领还差3个', '首领已达标'],
+  ]) {
+    assert.equal(resultChallengeLabel(challengeResult({ kind }), clock), gap + ' · 总榜2');
+    for (const value of [15, 16]) {
+      assert.equal(resultChallengeLabel({ ...challengeResult({ kind, value }), rank: null }, clock), reached);
+    }
+  }
+  assert.equal(resultChallengeLabel(challengeResult({ goal: 99999, value: 0 }), clock), '周目标差99999分 · 总榜2');
+});
+
+test('only a valid current Beijing week and strict challenge fields can replace the normal upload message', () => {
+  const valid = challengeResult();
+  assert.ok(resultChallengeLabel(valid, () => Date.parse(window.start)));
+  assert.equal(resultChallengeLabel(valid, () => Date.parse(window.start) - 1), null);
+  assert.equal(resultChallengeLabel(valid, () => Date.parse(window.end)), null);
+  assert.equal(resultChallengeLabel(valid, () => NaN), null);
+  for (const overrides of [
+    { kind: 'constructor' }, { kind: 'likes' }, { goal: '15' }, { goal: 0 }, { goal: 100000 },
+    { goal: 1.2 }, { value: -1 }, { value: '0' }, { value: Infinity }, { value: Number.MAX_SAFE_INTEGER + 1 },
+    { weekStartsAt: window.end }, { weekStartsAt: undefined },
+  ]) assert.equal(resultChallengeLabel(challengeResult(overrides), clock), null);
+  const shifted = '2026-12-07T16:00:00.000Z';
+  for (const invalid of [
+    null, result(), { ...valid, weekly: null }, { ...valid, weekly: { ...valid.weekly, period: 'all' } },
+    { ...valid, weekly: { ...valid.weekly, end: '2026-12-14T16:00:00.000Z' } },
+    { ...challengeResult({ weekStartsAt: shifted }), weekly: { period: 'week', start: shifted, end: '2026-12-14T16:00:00.000Z' } },
+  ]) assert.equal(resultChallengeLabel(invalid, clock), null);
 });

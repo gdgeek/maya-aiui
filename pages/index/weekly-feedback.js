@@ -41,3 +41,24 @@ export function resultWeeklyFeedback(result, clock = Date.now) {
     label: `周最佳↑ · 胜过${weekly.beatenUsers}人`,
   };
 }
+
+// A challenge is a private snapshot, independent of public rank or a new best.
+// Beijing Monday 00:00 is Sunday 16:00 UTC, with no daylight-saving shift.
+export function resultChallengeLabel(result, clock = Date.now) {
+  const weekly = result?.weekly;
+  const challenge = result?.challenge;
+  if (weekly?.period !== 'week' || !challenge || challenge.weekStartsAt !== weekly.start
+    || !currentWindow(weekly, clock)) return null;
+  const start = new Date(weekly.start);
+  if (start.getUTCDay() !== 0 || !weekly.start.endsWith('T16:00:00.000Z')
+    || Date.parse(weekly.end) - start.getTime() !== 7 * 86400000) return null;
+  const { kind, goal, value } = challenge;
+  if (!nonnegativeInteger(goal) || goal < 1 || goal > 99999 || !nonnegativeInteger(value)) return null;
+  const gap = goal - value;
+  let label;
+  if (kind === 'score') label = gap > 0 ? `周目标差${gap}分` : '分数已达标';
+  else if (kind === 'combo') label = gap > 0 ? `连击还差${gap}` : '连击已达标';
+  else if (kind === 'boss') label = gap > 0 ? `首领还差${gap}个` : '首领已达标';
+  else return null;
+  return publicRank(result.rank) ? `${label} · 总榜${result.rank}` : label;
+}

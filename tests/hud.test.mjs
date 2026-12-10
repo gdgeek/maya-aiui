@@ -179,3 +179,12 @@ test('a shared stage canvas can defer HUD submission until its game drawing is c
   assert.equal(ctx.calls.filter(call => call.type === 'flush').length, 1);
   assert.equal(ctx.calls.at(-2).type, 'fillRect');
 });
+
+test('a long weekly challenge and overall rank borrow unused record space without covering the hearts', () => {
+  const ctx = recordingContext();
+  const right = '首领还差99999个 · 总榜123456';
+  drawHud(ctx, data({ left: '刷新纪录', right }), { width: 344, height: 78, identityRow: true, showWeeklyRank: true });
+  const record = bounds(textAt(ctx, '刷新纪录')), status = bounds(textAt(ctx, right));
+  assert.ok(record.right < status.left);
+  assert.ok(status.right < 344 - 43);
+});

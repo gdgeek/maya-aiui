@@ -57,7 +57,7 @@ async function loadGame({ initialSession = boundUser(), configured = true, leade
   };
   const scores = {
     reset() { preparedOwner = null; activeOwner = null; },
-    active: () => Boolean(activeOwner && activeOwner === state.current?.accessToken),
+    active: () => activeOwner && activeOwner === state.current?.accessToken ? { runId: 'current-run' } : null,
     async preload(signal) {
       if (signal?.aborted || pendingUpload || !state.current?.deviceBound) return false;
       preparedOwner = state.current.accessToken;
@@ -247,12 +247,18 @@ test('a live run uploads only after the entire game ends and announces its impro
   assert.equal(uploads[0].scoring.points, 31);
   assert.equal(uploads[0].scoring.attempted, 30);
   assert.deepEqual(spoken, [], 'the result must come from the server before speaking');
-  const result = improvedResult({ score: 31 });
+  const result = { ...improvedResult({ score: 31 }), runId: 'current-run', cartridgeSaved: true };
+  const title = page.data.title, action = page.data.action;
+  let painted;
+  page.paint = () => { painted = { right: page.data.right, prompt: page.data.prompt }; };
   uploads[0].resolve(result);
   await flush();
   assert.equal(page.weeklyOutcome, result);
   assert.deepEqual(spoken, ['恭喜！本周成绩提高了，你已经赢过了7位玩家。']);
   assert.equal(page.data.prompt, '周最佳↑ · 胜过7人');
+  assert.deepEqual(painted, { right: '小程序看周卡带 · 总榜3', prompt: page.data.prompt });
+  assert.equal(page.data.title, title);
+  assert.equal(page.data.action, action);
   page.announceWeeklyResult();
   page.onShow();
   page.onHide();
@@ -293,7 +299,9 @@ test('a result received while hidden is retained and announced when the result p
   page.onUnload();
 });
 
-test('immediate replay plays locally and ignores an old upload response even after the replay ends', async () => {
+test('immediate replay plays locally and ignores an old upload response even after the replay ends', async t => {
+  const receipt = challengeReceipt();
+  t.mock.method(Date, 'now', () => Date.parse(receipt.weekly.start));
   const initialSession = boundUser();
   initialSession.user.phoneVerified = true;
   const { page, uploads, spoken } = await loadGame({ configured: false, initialSession });
@@ -306,9 +314,10 @@ test('immediate replay plays locally and ignores an old upload response even aft
   completeOpening(page, 6000);
   page.showSprintResult(8000, 'defeat');
   assert.equal(uploads.length, 1, 'replaying before settlement must not upload the local replay');
-  uploads[0].resolve(improvedResult({ beatenUsers: 99 }));
+  uploads[0].resolve(receipt);
   await flush();
   assert.equal(page.phase, 'sprintResult');
+  assert.doesNotMatch(page.data.right, /周卡带|连击还差/);
   assert.equal(page.weeklyOutcome, null);
   assert.deepEqual(spoken, []);
   await page.startSprint(9000);
@@ -322,7 +331,9 @@ test('immediate replay plays locally and ignores an old upload response even aft
   page.onUnload();
 });
 
-test('an uploaded result from a previous owner cannot congratulate the replacement account', async () => {
+test('an uploaded result from a previous owner cannot congratulate the replacement account', async t => {
+  const receipt = challengeReceipt();
+  t.mock.method(Date, 'now', () => Date.parse(receipt.weekly.start));
   const { page, state, uploads, spoken } = await loadGame({ configured: false });
   await page.startSprint(0);
   completeOpening(page);
@@ -330,10 +341,100 @@ test('an uploaded result from a previous owner cannot congratulate the replaceme
   state.current = boundUser('2');
   state.saved = state.current;
   page.onShow();
-  uploads[0].resolve(improvedResult());
+  uploads[0].resolve(receipt);
   await flush();
+  assert.doesNotMatch(page.data.right, /周卡带|连击还差/);
   assert.equal(page.phase, 'ready');
   assert.equal(page.weeklyOutcome, null);
   assert.deepEqual(spoken, []);
   page.onUnload();
+});
+
+test('archive hint needs a matching confirmed run, works without rank and adds no speech', async () => {
+  for (const [response, expected] of [
+    [{ cartridgeSaved: true, rank: null }, '小程序看周卡带'],
+    [{ rank: 5 }, '本局上榜 #5'],
+    [{ cartridgeSaved: false }, '本局已记录'],
+    [{ cartridgeSaved: 'true' }, '本局已记录'],
+    [{ cartridgeSaved: true, runId: 'different' }, '本局已记录'],
+    [null, '待上传 · 上滑重试'],
+  ]) {
+    const { page, uploads, spoken } = await loadGame({ configured: false });
+    await page.startSprint(0);
+    completeOpening(page);
+    page.showSprintResult(4000, 'defeat');
+    const prompt = page.data.prompt;
+    assert.doesNotMatch(page.data.right, /周卡带/);
+    if (response) uploads[0].resolve({ runId: 'current-run', ...response });
+    else uploads[0].reject(new Error('offline'));
+    await flush();
+    assert.equal(page.data.right, expected);
+    assert.equal(page.data.prompt, prompt);
+    assert.deepEqual(spoken, []);
+    page.onUnload();
+  }
+});
+
+function challengeReceipt() {
+  const start = '2026-12-06T16:00:00.000Z', end = '2026-12-13T16:00:00.000Z';
+  return { ...improvedResult({ start, end }), runId: 'current-run', cartridgeSaved: true,
+    challenge: { kind: 'combo', goal: 15, value: 12, weekStartsAt: start } };
+}
+
+test('the current challenge and rank repaint together, preserve weekly speech and expire on a static result', async t => {
+  const receipt = challengeReceipt();
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(receipt.weekly.end) - 1000 });
+  const { page, uploads, spoken } = await loadGame({ configured: false });
+  t.after(() => page.onUnload());
+  await page.startSprint(0);
+  completeOpening(page);
+  page.showSprintResult(4000, 'defeat');
+  const action = page.data.action;
+  let painted;
+  page.paint = () => { painted = page.data.right; };
+  uploads[0].resolve(receipt);
+  await flush();
+  assert.equal(painted, '连击还差3 · 总榜3');
+  assert.equal(page.data.prompt, '周最佳↑ · 胜过7人');
+  assert.equal(page.data.action, action);
+  assert.equal(spoken.length, 1);
+  t.mock.timers.tick(1000);
+  assert.equal(painted, '小程序看周卡带 · 总榜3');
+  assert.equal(spoken.length, 1);
+});
+
+test('hidden challenge receipts recheck the current week on resume and do not need a public rank', async t => {
+  const receipt = challengeReceipt();
+  receipt.rank = null;
+  receipt.weekly.improved = false;
+  receipt.challenge = { ...receipt.challenge, kind: 'boss', goal: 2, value: 2 };
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(receipt.weekly.end) - 1000 });
+  const { page, uploads, spoken } = await loadGame({ configured: false });
+  t.after(() => page.onUnload());
+  await page.startSprint(0);
+  completeOpening(page);
+  page.showSprintResult(4000, 'defeat');
+  page.onHide();
+  uploads[0].resolve(receipt);
+  await flush();
+  page.onShow();
+  assert.equal(page.data.right, '首领已达标');
+  page.onHide();
+  t.mock.timers.tick(1000);
+  page.onShow();
+  assert.equal(page.data.right, '小程序看周卡带');
+  assert.deepEqual(spoken, []);
+});
+
+test('a mismatched run cannot display the selected challenge even in the correct week', async t => {
+  const receipt = challengeReceipt();
+  t.mock.method(Date, 'now', () => Date.parse(receipt.weekly.start));
+  const { page, uploads } = await loadGame({ configured: false });
+  t.after(() => page.onUnload());
+  await page.startSprint(0);
+  completeOpening(page);
+  page.showSprintResult(4000, 'defeat');
+  uploads[0].resolve({ ...receipt, runId: 'other-run' });
+  await flush();
+  assert.equal(page.data.right, '本局上榜 #3');
 });

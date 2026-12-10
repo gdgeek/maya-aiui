@@ -54,7 +54,9 @@ function text(ctx, value, x, y, available, { size = 13, minimum = 10, align = 'l
 function pair(ctx, left, right, y, width, { rightEdge = width, rightColor = white, leftColor = gray } = {}) {
   font(ctx, 13, false);
   const rightLabel = label(right);
-  const rightWidth = rightLabel ? Math.min(rightEdge * (left ? 0.52 : 1), textWidth(ctx, rightLabel, 13)) : 0;
+  // A short personal record leaves room for a longer challenge and rank.
+  const available = left ? Math.max(rightEdge * 0.52, rightEdge - textWidth(ctx, left, 13) - gap) : rightEdge;
+  const rightWidth = rightLabel ? Math.min(available, textWidth(ctx, rightLabel, 13)) : 0;
   const leftWidth = Math.max(0, rightEdge - rightWidth - (rightLabel && left ? gap : 0));
   text(ctx, left, 0, y, leftWidth, { color: leftColor });
   text(ctx, rightLabel, rightEdge, y, rightWidth, { align: 'right', color: rightColor });
