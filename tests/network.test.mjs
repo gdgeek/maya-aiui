@@ -13,7 +13,7 @@ function storage() {
   return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
 }
 function saved(id = '1', token = 'token-1') {
-  return { origin, accessToken: token, user: { id, nickname: '玩家', phoneVerified: true, phoneMasked: '138****1234' },
+  return { origin, accessToken: token, user: { id, nickname: '玩家', phoneVerified: true, phoneMasked: '138****1234', avatarUrl: null },
     expiresAt: '2030-01-01T00:00:00Z' };
 }
 const ok = data => ({ ok: true, status: 200, json: async () => data });
@@ -53,6 +53,30 @@ test('session is scoped to service origin, verified phone and expiration', () =>
   assert.equal(client.session(), null);
   client.acceptSession({ ...saved(), expiresAt: '2020-01-01T00:00:00Z' });
   assert.equal(client.session(), null);
+});
+
+test('the post-scan challenge intent is one-use, verified, and expires with time or a session replacement', async () => {
+  const local = storage();
+  let time = Date.parse('2026-12-08');
+  const client = createGameClient({ origin, storage: local, clock: () => time });
+  const device = { ...saved(), deviceBound: true, agentDeviceId: 'cid_fixture' };
+  client.acceptSession(device);
+  client.queueChallengeAfterBinding();
+  const home = createGameClient({ origin, storage: local, clock: () => time,
+    fetcher: async () => ok({ user: device.user, deviceBound: true }) });
+  await home.confirmDeviceSession(device.agentDeviceId);
+  assert.equal(home.consumeChallengeAfterBinding(), true);
+  assert.equal(home.consumeChallengeAfterBinding(), false);
+  client.queueChallengeAfterBinding();
+  client.lockLinkedSession();
+  assert.equal(client.consumeChallengeAfterBinding(), false);
+  client.acceptSession(device);
+  client.queueChallengeAfterBinding();
+  time += 30_001;
+  assert.equal(client.consumeChallengeAfterBinding(), false);
+  client.queueChallengeAfterBinding();
+  client.acceptSession({ ...device, ...saved('2', 'new-token') });
+  assert.equal(client.consumeChallengeAfterBinding(), false);
 });
 
 test('device identity reads only navigator.id and does not request a Rokid account', () => {
@@ -222,12 +246,28 @@ test('startup confirmation refreshes public profile fields while keeping the dev
   assert.equal(client.session(), null);
   const refreshed = await client.confirmDeviceSession(identity.agentDeviceId);
   assert.deepEqual(refreshed, { ...identity,
-    user: { id: identity.user.id, nickname: '新的微信昵称', phoneVerified: true, phoneMasked: '139****5678' } });
+    user: { id: identity.user.id, nickname: '新的微信昵称', phoneVerified: true, phoneMasked: '139****5678', avatarUrl: null } });
   assert.deepEqual(client.storedSession(), refreshed);
   assert.equal(sessionStamp(refreshed), owner);
   assert.equal(local.getItem('leqi-pending-result-v1'), pendingRaw);
   assert.deepEqual(client.pending(), pending);
   assert.doesNotMatch(local.getItem('leqi-device-session-v1'), /private-|untrusted-replacement|2099/);
+});
+
+test('binding and profile refresh retain only canonical avatar URLs for the current account', async () => {
+  const cos = 'https://maya-avatars-1251022382.cos.ap-nanjing.myqcloud.com';
+  const first = `${cos}/avatars/1/${'a'.repeat(64)}.webp`;
+  const latest = `${cos}/avatars/1/${'b'.repeat(64)}.webp`;
+  let incoming = latest;
+  const client = createGameClient({ origin, storage: storage(), fetcher: async url => ok({ ...saved(), deviceBound: true,
+    user: { ...saved().user, avatarUrl: new URL(url).pathname.endsWith('/claim') ? first : incoming } }) });
+  client.acceptSession(await client.claim(origin + '/bind?ticket=' + ticket, 'cid_avatar-device'));
+  assert.equal(client.session().user.avatarUrl, first);
+  assert.equal((await client.confirmDeviceSession('cid_avatar-device')).user.avatarUrl, latest);
+  for (const avatarUrl of [null, latest + '?signature=secret', latest.replace('/1/', '/2/'), 'https://evil.test/avatar.webp']) {
+    incoming = avatarUrl;
+    assert.equal((await client.confirmDeviceSession('cid_avatar-device')).user.avatarUrl, null);
+  }
 });
 
 test('malformed public profile fields retain safe cached values or a display default', async () => {
@@ -245,7 +285,7 @@ test('malformed public profile fields retain safe cached values or a display def
   client.acceptSession({ ...saved(), deviceBound: true, agentDeviceId: 'cid_profile-device',
     user: { id: '1', phoneVerified: true, nickname: [] } });
   assert.deepEqual((await client.confirmDeviceSession('cid_profile-device')).user,
-    { id: '1', nickname: '微信玩家', phoneVerified: true, phoneMasked: null });
+    { id: '1', nickname: '微信玩家', phoneVerified: true, phoneMasked: null, avatarUrl: null });
 });
 
 test('a failed profile cache write leaves the device session locked and its queued score intact', async () => {
@@ -628,4 +668,36 @@ test('an endless run keeps its complete score snapshot and elapsed time beyond a
     durationMs: 8 * 86400000 });
   assert.equal(await scores.finish({ points: 900, attempted: 900 }), null);
   assert.equal(requests.length, 2);
+});
+
+test('offline avatar access stays on the bound glasses and profile changes or unlink discard local pixels', async t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const device = { id: 'test-glasses' };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: device });
+  t.after(() => {
+    if (descriptor) Object.defineProperty(globalThis, 'navigator', descriptor);
+    else delete globalThis.navigator;
+  });
+  const store = storage();
+  const identity = { ...saved(), deviceBound: true, agentDeviceId: device.id };
+  identity.user.avatarUrl = origin + '/api/v1/avatars/' + 'a'.repeat(64) + '.webp';
+  let user = identity.user;
+  const client = createGameClient({ origin, storage: store, fetcher: async () => ok({ deviceBound: true, user }) });
+  client.acceptSession(identity);
+  store.setItem('maya-avatar-v1', 'pixels');
+  client.lockLinkedSession();
+  assert.equal(client.session(), null);
+  assert.equal(client.localAvatarSession().user.avatarUrl, user.avatarUrl);
+  device.id = 'other-glasses';
+  assert.equal(client.localAvatarSession(), null);
+  device.id = identity.agentDeviceId;
+  await client.confirmDeviceSession(device.id);
+  assert.equal(store.getItem('maya-avatar-v1'), 'pixels');
+  user = { ...user, avatarUrl: null };
+  await client.confirmDeviceSession(device.id);
+  assert.equal(store.getItem('maya-avatar-v1'), null);
+  store.setItem('maya-avatar-v1', 'pixels');
+  client.clearSession();
+  assert.equal(client.localAvatarSession(), null);
+  assert.equal(store.getItem('maya-avatar-v1'), null);
 });

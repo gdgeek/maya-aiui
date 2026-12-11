@@ -1,144 +1,380 @@
 {
   "schemaVersion": 1,
   "campaign": [
-    { "id": "moon", "tier": 0, "duration": 5200 },
-    { "id": "lamp-blanket", "tier": 0, "duration": 6200, "openingLesson": "two-tap" },
-    { "id": "count", "tier": 1, "duration": 5800 },
-    { "id": "strange-01", "tier": 0, "duration": 5200, "instruction": "印章一样就点，不同就等到结束" },
-    { "id": "strange-03", "tier": 0, "duration": 5200 },
-    { "id": "strange-02", "tier": 0, "duration": 5800 },
-    { "id": "strange-12", "tier": 0, "duration": 5800, "instruction": "同印选勾，不同选叉，点一下切换" },
-    { "id": "reality-01", "tier": 0, "duration": 5400 },
-    { "id": "reality-03", "tier": 0, "duration": 6800 },
-    { "id": "reality-02", "tier": 1, "duration": 6800 },
-    { "id": "retro-02", "tier": 1, "duration": 6200, "instruction": "点一下开机，等灯亮再点确认" },
-    { "id": "retro-03", "tier": 1, "duration": 6600 },
-    { "id": "retro-04", "tier": 1, "duration": 6600 },
-    { "id": "scifi-01", "tier": 1, "duration": 7200 },
-    { "id": "scifi-04", "tier": 1, "duration": 6800 },
-    { "id": "iq-01", "tier": 0, "duration": 6400 },
-    { "id": "iq-04", "tier": 0, "duration": 6400, "instruction": "记住图案，重现相同就点，变了就等" },
-    { "id": "iq-02", "tier": 0, "duration": 7200 },
-    { "id": "iq-03", "tier": 0, "duration": 7200 }
-  ],
-  "practice": {
-    "intro": {
-      "types": [
-        "timing",
-        "timing",
-        "timing"
-      ]
-    },
-    "sports": {
-      "types": [
-        "move-jump",
-        "move-lanes",
-        "move-dash"
-      ]
-    },
-    "strange": {
-      "types": [
-        "strange-seal",
-        "strange-steady",
-        "strange-vote"
-      ]
-    },
-    "sciFi": {
-      "types": [
-        "reflection",
-        "routing",
-        "stabilizer"
-      ]
-    },
-    "retro": {
-      "types": [
-        "wake",
-        "selector",
-        "confirm"
-      ]
-    },
-    "reality": {
-      "types": [
-        "elbow",
-        "quota",
-        "stencil"
-      ]
-    },
-    "nature": {
-      "types": [
-        "beat-follow",
-        "beat-answer",
-        "beat-duet"
-      ],
-      "expert": [
-        "beat-duet",
-        "beat-answer",
-        "beat-follow"
-      ]
-    },
-    "iq": {
-      "types": [
-        "iq-position",
-        "iq-sequence",
-        "iq-compare"
-      ]
-    },
-    "mixed": {
-      "types": [
-        "catch",
-        "dial",
-        "pair"
-      ]
-    }
-  },
-  "sprint": {
-    "opening": [
-      {
-        "id": "moon",
-        "duration": 4700
-      },
-      {
-        "id": "monday",
-        "duration": 4550
-      },
-      {
-        "id": "bill-pop",
-        "duration": 4400
-      },
-      {
-        "id": "tune",
-        "duration": 4300
-      },
-      {
-        "id": "match",
-        "duration": 4250
-      },
-      {
-        "id": "verify",
-        "duration": 4100
-      },
-      {
-        "id": "lamp-blanket",
-        "duration": 4500,
-        "lesson": "two-tap"
-      },
-      {
-        "id": "strange-01",
-        "duration": 4000
-      },
-      {
-        "id": "bridge",
-        "duration": 3900
-      },
-      {
-        "id": "intro-a01",
-        "duration": 3800
-      },
-      {
-        "id": "recall",
-        "duration": 3650
+    {
+      "id": "moon",
+      "tier": 0,
+      "duration": 5200,
+      "presentation": {
+        "action": "寄出去！",
+        "prompt": "信封变白，点一下寄月牙",
+        "tip": "信封变白就点。点早了可以再点。",
+        "guide": {
+          "goal": "把飞过来的月牙装进信封",
+          "steps": [
+            "信封变白就能寄，出现黑星时点最准"
+          ],
+          "result": "月牙对准了信封，寄出成功。"
+        }
       }
-    ],
-    "disabled": []
-  }
+    },
+    {
+      "id": "lamp-blanket",
+      "tier": 0,
+      "duration": 6200,
+      "openingLesson": "two-tap",
+      "presentation": {
+        "action": "换被子！",
+        "prompt": "灯亮一次，点一次",
+        "tip": "灯罩变白就点。等它再亮，再点一下。",
+        "guide": {
+          "goal": "让路灯白天起床，晚上盖被睡觉",
+          "steps": [
+            "灯罩亮出太阳或月亮，点一下换被子",
+            "等灯罩再亮，再点一下"
+          ],
+          "result": "路灯按时起床，也按时睡觉。"
+        }
+      }
+    },
+    {
+      "id": "count",
+      "tier": 1,
+      "duration": 5800,
+      "presentation": {
+        "action": "止嗝！",
+        "prompt": "第一颗等，第二颗点",
+        "tip": "第一颗空心，先等。第二颗变白就点，黑星还在时最准。抢早一次还能补。",
+        "guide": {
+          "goal": "抓住水壶吐出的第二颗泡泡",
+          "steps": [
+            "空心泡先等，白泡冒头就点"
+          ],
+          "result": "第二颗泡泡被抓住，水壶不打嗝了。"
+        }
+      }
+    },
+    {
+      "id": "strange-01",
+      "tier": 0,
+      "duration": 3600,
+      "presentation": {
+        "action": "放行！",
+        "prompt": "两个章一样就点，不同就等到底",
+        "tip": "等翻牌。同章就点，不同就等到底。",
+        "guide": {
+          "goal": "只让工牌印章相同的幽灵通过",
+          "steps": [
+            "两张工牌上的章一样，点一下放行"
+          ],
+          "result": "印章相同才放行，验牌正确。",
+          "wait": "章不同，等到结束。"
+        }
+      }
+    },
+    {
+      "id": "strange-03",
+      "tier": 0,
+      "duration": 5200,
+      "presentation": {
+        "title": "等两盏灯都亮",
+        "action": "出发！",
+        "prompt": "两盏车灯一起亮时点一下",
+        "tip": "眨一只眼先等，两眼都亮就点。",
+        "guide": {
+          "goal": "等两盏车灯同时亮起再出发",
+          "steps": [
+            "左右两盏车灯都亮了，点一下出发"
+          ],
+          "result": "两盏灯都亮了，可以出发。"
+        },
+        "winLine": "车灯到齐，准许下班。",
+        "loseLine": "车还没准备好。"
+      }
+    },
+    {
+      "id": "strange-02",
+      "tier": 0,
+      "duration": 5800,
+      "presentation": {
+        "action": "选这把！",
+        "prompt": "看伞下，有黑影才点",
+        "tip": "看白色地灯，中间有黑椭圆才点。等黑影两侧亮星最准。",
+        "guide": {
+          "goal": "找出唯一一把有影子的伞",
+          "steps": [
+            "地灯中间出现黑色椭圆，点一下"
+          ],
+          "result": "找到了带着影子的伞。"
+        }
+      }
+    },
+    {
+      "id": "strange-12",
+      "tier": 0,
+      "duration": 5800,
+      "presentation": {
+        "title": "核对软盘",
+        "action": "切换勾叉",
+        "prompt": "图案相同留勾，不同留叉，点一下切换",
+        "tip": "看中间的勾叉。选反了点一下切换，选对就停手。",
+        "guide": {
+          "goal": "两张软盘图案相同选勾，不同选叉",
+          "steps": [
+            "中间符号选反了，点一下切换，选对后停手"
+          ],
+          "result": "中间的勾叉和两张软盘的关系一致。",
+          "wait": "中间的勾叉已经选对了，保持不动就好。"
+        },
+        "winLine": "软盘核对完毕。",
+        "loseLine": "再看看两张软盘上的图案。"
+      }
+    },
+    {
+      "id": "reality-01",
+      "tier": 0,
+      "duration": 5400,
+      "presentation": {
+        "title": "接水管",
+        "action": "转一下",
+        "prompt": "转向空杯，打勾就停",
+        "tip": "点一下顺时针转一格。管心变白还差一下，黑星亮时转最准，打勾就停。",
+        "guide": {
+          "goal": "转动中间的弯管，给空杯接水",
+          "steps": [
+            "点一下，弯管顺时针转一格。空杯还没接到水就接着转"
+          ],
+          "result": "水流通过弯管，杯子接到了水。"
+        }
+      }
+    },
+    {
+      "id": "reality-03",
+      "tier": 0,
+      "duration": 6800,
+      "presentation": {
+        "title": "照单倒咖啡",
+        "action": "换满空",
+        "prompt": "白框亮，上下不同才点",
+        "tip": "上面是订单，下面是杯子。白框亮后，空满不同才点。换单前还能再点改回。",
+        "guide": {
+          "goal": "每次对一杯，让下面的杯子和上面的订单一样",
+          "steps": [
+            "白框亮后，上下不同就点一下，一样就等"
+          ],
+          "wait": "两杯都配好了。换把手后再看一眼，都不用点。",
+          "result": "两杯都对上了，咖啡可以送走了。"
+        }
+      }
+    },
+    {
+      "id": "reality-02",
+      "tier": 1,
+      "duration": 6800,
+      "presentation": {
+        "title": "收齐四只袜子",
+        "action": "收这一组",
+        "prompt": "收两组凑四只，变白才收",
+        "tip": "先找凑四只的两组。白底就能收。两点靠近时等黑星，星亮收能戴帽。变成横线还能收。",
+        "guide": {
+          "goal": "从三组里选两组，正好凑四只",
+          "steps": [
+            "找出加起来是四只的两组，第一组变白时点一下",
+            "看还差几只，等另一组变白再点"
+          ],
+          "result": "四只收齐，袜子开跳。"
+        },
+        "winLine": "四只袜子，终于凑了两双。",
+        "loseLine": "篮子只装得下四只。"
+      }
+    },
+    {
+      "id": "retro-02",
+      "tier": 1,
+      "duration": 6200,
+      "presentation": {
+        "title": "叫醒掌机",
+        "action": "按一下",
+        "prompt": "点一下开机，睁眼再点",
+        "tip": "先叫醒它。等屏幕上的眼睛睁开，再点一下确认。",
+        "guide": {
+          "goal": "叫醒睡着的掌机，让它笑起来",
+          "steps": [
+            "点一下开机，掌机开始醒来",
+            "屏幕变白、眼睛睁开，再点一下"
+          ],
+          "result": "掌机笑了，开机成功。"
+        }
+      }
+    },
+    {
+      "id": "retro-03",
+      "tier": 1,
+      "duration": 6600,
+      "presentation": {
+        "title": "读出光盘",
+        "action": "按一下",
+        "prompt": "点一下启动，盘变白再点",
+        "tip": "启动后盯住光盘。整张变白就点，错过可等下一圈。",
+        "guide": {
+          "goal": "趁整张光盘变白时读盘",
+          "steps": [
+            "点一下启动机器，盯住盘心",
+            "光盘变白时再点一下"
+          ],
+          "result": "读到了，光盘开始查指纹。"
+        }
+      }
+    },
+    {
+      "id": "retro-04",
+      "tier": 1,
+      "duration": 6600,
+      "presentation": {
+        "title": "锁住同款卡带",
+        "action": "按一下",
+        "prompt": "等号亮就点，打勾再点",
+        "tip": "看中间的小窗。白底等号亮时锁住，打勾再点。同款会来两次，第一次锁错还能补救。",
+        "guide": {
+          "goal": "锁住和左边样品图案相同的卡带",
+          "steps": [
+            "右边出现同样的图案，点一下锁住",
+            "等号变成勾，再点一下确认"
+          ],
+          "result": "两张卡带图案相同，配对成功。"
+        }
+      }
+    },
+    {
+      "id": "scifi-01",
+      "tier": 1,
+      "duration": 7200,
+      "presentation": {
+        "title": "让飞船过两道门",
+        "action": "换图案",
+        "prompt": "两片不同就点，一样就等",
+        "tip": "左片是飞船的图案，右片是当前门的图案。点一下换左片，配成笑脸就等。",
+        "guide": {
+          "goal": "让驾驶舱的两片镜片一样，连过两道门",
+          "steps": [
+            "两片不同就点一下，笑了就等",
+            "过第一道后再看一次，只有两片不同才点"
+          ],
+          "result": "两道门都放行了。",
+          "wait": "这次两道门都配好了。飞船一直笑，等它自己飞过去。"
+        }
+      }
+    },
+    {
+      "id": "scifi-04",
+      "tier": 1,
+      "duration": 6800,
+      "presentation": {
+        "title": "给月亮充电",
+        "action": "开关电源",
+        "prompt": "点一下充电，月亮亮圈再点停",
+        "tip": "点一下接通。月亮外圈变粗变白就能停，黑星出现时最准。停早了可以续充。",
+        "guide": {
+          "goal": "点一下给月亮充电，再点一下停住",
+          "steps": [
+            "点一下，月亮外圈开始填满",
+            "整圈变白就能点停，想拿精准章就等黑星"
+          ],
+          "result": "月亮充好了，停手。"
+        }
+      }
+    },
+    {
+      "id": "iq-01",
+      "tier": 0,
+      "duration": 6400,
+      "presentation": {
+        "title": "王冠藏在哪",
+        "action": "揭盖！",
+        "prompt": "跟住藏王冠的盖子，它亮起就点",
+        "tip": "记住藏王冠的盖子。换位时认准盖沿的刻痕，等那只盖子亮起再点。",
+        "guide": {
+          "goal": "揭开藏着王冠的盖子",
+          "steps": [
+            "等藏王冠的盖子亮起，点一下"
+          ],
+          "result": "盖子打开，找到了王冠。"
+        }
+      }
+    },
+    {
+      "id": "iq-04",
+      "tier": 0,
+      "duration": 5452,
+      "presentation": {
+        "title": "认回旧工牌",
+        "action": "认领！",
+        "prompt": "记左右，完全一样才点",
+        "tip": "两个图案和位置都要相同。只要有一处变了，就等到结束。",
+        "guide": {
+          "goal": "只认领和刚才完全一样的工牌",
+          "steps": [
+            "第二张工牌的两个图案都没变，点一下认领"
+          ],
+          "result": "核对完毕。图案和左右位置都一样才认领。",
+          "wait": "这张工牌和刚才不同，别认领，等到结束。"
+        }
+      }
+    },
+    {
+      "id": "iq-02",
+      "tier": 0,
+      "duration": 7200,
+      "presentation": {
+        "title": "还原三盏灯",
+        "action": "按开关！",
+        "prompt": "记住亮暗，白框里的灯变了才点",
+        "tip": "按顺序核对。每盏不同的灯各点一下，没变的跳过。",
+        "guide": {
+          "goal": "把三盏灯还原成记住的亮暗",
+          "steps": [
+            "白框里的灯变了就点一下，没变的跳过"
+          ],
+          "result": "三盏灯都和原来一样了。"
+        }
+      }
+    },
+    {
+      "id": "iq-03",
+      "tier": 0,
+      "duration": 7200,
+      "presentation": {
+        "title": "照顺序敲铃",
+        "action": "敲铃！",
+        "prompt": "记两声，白铃图案对就点",
+        "tip": "先记黑铃上的两个图案，可能重复。铃变白后，每轮图案的先后会变，等记住的图案出现再点。",
+        "guide": {
+          "goal": "记住铃上先后出现的图案。星星低音，月亮高音，可能重复",
+          "steps": [
+            "白铃旁有一重声波，见到第一声的图案就点",
+            "两重声波，见到第二声的图案再点"
+          ],
+          "result": "两声铃都敲对了。"
+        }
+      }
+    },
+    {
+      "id": "endless-descent",
+      "tier": 0,
+      "duration": 1000,
+      "presentation": {
+        "action": "点一下换向",
+        "prompt": "走出边缘往下落，点一下掉头",
+        "tip": "实心箭头指这层往哪走，空心箭头指下一层。走反了就点一下，避开尖刺。",
+        "guide": {
+          "goal": "让码鸭一层层往下走，别碰尖刺，也别掉出画面。",
+          "steps": [
+            "先别点，让码鸭往右走出平台。",
+            "白色回转牌亮起就能点，落到第一层再点也行。看到勾就保持向左。"
+          ],
+          "result": "落到第二层了！示范到这里，自己玩可以一直往下，超过 100 层也能继续。"
+        }
+      }
+    }
+  ]
 }

@@ -10,8 +10,9 @@ const stages = {
 };
 const normalDuration = 3400;
 const bossDuration = 9600;
-const confirmDelay = 220;
-const selectorDwell = 325;
+export const confirmDelay = 220;
+export const latchBounceMs = 300;
+export const selectorDwell = 325;
 const epsilon = 1e-6;
 
 function choose(random, count) {
@@ -138,12 +139,17 @@ const reflection = {
   timeout: routeCleared,
 };
 
-function levelAt(progress, state) {
+export function levelAt(progress, state) {
   return state.level + (state.charging ? Math.max(0, progress - state.last) * state.rate : 0);
 }
 
-function chargeSpan(state) {
+export function chargeSpan(state) {
   return state.width - (state.difficulty || 0) * 0.032;
+}
+
+// The moon's visible star and its sound share the inner 30% of the band.
+export function chargeCentered(progress,state) {
+  return Math.abs(levelAt(progress,state)-state.target)<=chargeSpan(state)*.3;
 }
 
 function chargeMatches(level, state) {
@@ -234,18 +240,50 @@ function pairAge(progress, state) {
   return state.firstTap === null ? -1 : (progress - state.firstTap) * roundDuration(state);
 }
 
+export function pairReady(progress,state) {
+  return pairAge(progress,state)>=(state.confirmDelay ?? confirmDelay)-epsilon;
+}
+
 function pairing(age) {
   return age >= 0;
 }
 
-function pairTap(progress, state, confirm, prime) {
+// Signed milliseconds from opening the eyes. During a nap count up
+// towards the next opening. Drawing, input and sound use the same edges.
+export const eyesOpenMs = 1250;
+export const napMs = 950;
+export function handheldBeat(progress, state) {
+  const elapsed = pairAge(progress,state) - (state.confirmDelay ?? confirmDelay) + epsilon;
+  if (!state.naps || elapsed < 0) return elapsed;
+  const period = eyesOpenMs + napMs;
+  const phase = elapsed % period;
+  return phase < eyesOpenMs ? phase : phase - period;
+}
+
+export function handheldAwake(progress, state) {
+  return state.completed > 0 || (state.firstTap !== null && handheldBeat(progress,state) >= 0);
+}
+
+function pairTap(progress, state, confirm, prime, receipt) {
   const age = pairAge(progress, state);
+  if (state.pairTiming) state.pairTiming.taps++;
   if (!pairing(age)) {
     state.firstTap = progress;
     if (prime) prime();
     return null;
   }
-  if (age < (state.confirmDelay ?? confirmDelay) - epsilon) return null;
+  if (!pairReady(progress,state)) {
+    // Remember the rejected press for the object and its replay. A boot
+    // touch must not spend the disc's separate dark-slot recovery.
+    if (state.pairTiming) state.pairTiming.waitAge = age;
+    if (receipt && state.pairTiming) receipt.ignored = true;
+    return null;
+  }
+  // Only campaign machines with a precision target keep the accepted pair.
+  if (state.pairTiming) {
+    state.pairTiming.start = state.firstTap;
+    state.pairTiming.elapsed = age;
+  }
   state.firstTap = null;
   return confirm(age);
 }
@@ -297,7 +335,7 @@ const wake = {
     }
     pairLights(ctx, progress, state);
   },
-  tap(progress, state) {
+  tap(progress, state, receipt) {
     if (state.preAwake) {
       state.completed = 1;
       return 'win';
@@ -305,6 +343,12 @@ const wake = {
     const step = wakeStep(progress, state);
     if (step < state.completed) return null;
     if (step > state.completed) return 'lose';
+    if (state.naps && state.firstTap !== null && !handheldAwake(progress,state)) {
+      // A sleepy tap costs the clean pair but keeps the pending lesson cue.
+      state.pairTiming.taps++;
+      if (receipt) receipt.ignored = true;
+      return null;
+    }
     return pairTap(progress, state, () => {
       state.completed++;
       return state.completed === state.ends.length ? 'win' : null;
@@ -318,9 +362,16 @@ const wake = {
   },
 };
 
-function activeSlot(age, count) {
+export function activeSlot(age, count, dwell = selectorDwell) {
   if (age < confirmDelay - epsilon) return -1;
-  return Math.max(0, Math.floor((age - confirmDelay) / selectorDwell)) % count;
+  return Math.max(0, Math.floor((age - confirmDelay) / dwell)) % count;
+}
+
+// Time of the next entry, in the same clock as activeSlot. A partial
+// final visit is still a full opportunity to select, even without a centre.
+export function nextDisc(elapsed,s) {
+  const first=confirmDelay+s.target*s.dwell, lap=s.slots*s.dwell;
+  return first+Math.max(0,Math.ceil((elapsed-first)/lap))*lap;
 }
 
 const selector = {
@@ -343,7 +394,7 @@ const selector = {
     return state.selected ? '换第二个槽：点一下启动' : '点一下启动，锁定有图案的槽';
   },
   draw(ctx, progress, state, prop) {
-    const active = state.preselected ? state.target : activeSlot(pairAge(progress, state), state.slots);
+    const active = state.preselected ? state.target : activeSlot(pairAge(progress, state), state.slots, state.dwell);
     for (let index = 0; index < state.slots; index++) {
       const x = 182 + (index - (state.slots - 1) * 0.5) * 52;
       box(ctx, x - 19, 25, 38, 31, index === active ? bright : middle, index === active ? 4 : 2);
@@ -356,13 +407,28 @@ const selector = {
       if (state.selected) rect(ctx, 129, 70, 6, 5, middle);
     }
   },
-  tap(progress, state) {
+  tap(progress, state, receipt) {
     if (state.preselected) {
       state.confirmed = true;
       return 'win';
     }
+    // Only the campaign disc can shrug off one dark selection. Keep
+    // the original scan running, including a white edge during the flinch.
+    if (state.discKnock!==undefined && state.firstTap!=null && pairReady(progress,state)) {
+      const age=pairAge(progress,state);
+      if (activeSlot(age,state.slots,state.dwell)!==state.target) {
+        const first=state.discKnock==null;
+        if (first ? nextDisc(age,state)<(1-state.firstTap)*state.duration-epsilon
+                  : age-state.discKnock<latchBounceMs-epsilon) {
+          if (first) state.discKnock=age;
+          state.pairTiming.taps++;
+          if (receipt) receipt.ignored=true;
+          return null;
+        }
+      }
+    }
     return pairTap(progress, state, (age) => {
-      if (activeSlot(age, state.slots) !== state.target) return 'lose';
+      if (activeSlot(age, state.slots, state.dwell) !== state.target) return 'lose';
       state.selected++;
       if (state.targets && state.selected < state.targets.length) {
         state.target = state.targets[state.selected];
@@ -370,14 +436,20 @@ const selector = {
       }
       state.confirmed = true;
       return 'win';
-    });
+    }, null, receipt);
   },
   timeout(state) {
     return state.confirmed;
   },
 };
 
-function cassetteAt(progress, state) {
+// The deadline itself is already a timeout. Use the same strict
+// boundary for the latch, the chime and the last-chance replay.
+export function tooLateToConfirm(p,s) {
+  return p+(s.confirmDelay??confirmDelay)/s.duration>=1;
+}
+
+export function cassetteAt(progress, state) {
   return state.order[Math.min(state.order.length - 1, Math.floor(progress * state.order.length))];
 }
 
@@ -430,7 +502,7 @@ const confirm = {
     path(ctx, middle, 2, [168, 46, 189, 46]);
     pairLights(ctx, progress, state);
   },
-  tap(progress, state) {
+  tap(progress, state, receipt) {
     if (state.preselected) {
       state.confirmed = true;
       return 'win';
@@ -438,13 +510,31 @@ const confirm = {
     const section = cassetteSection(progress, state);
     if (section.index < state.completed) return null;
     if (section.index > state.completed) return 'lose';
+    // Only the illustrated campaign deck has a spring latch. It rejects
+    // one mismatch, but never blocks a real match as the next card arrives.
+    if (state.springLatch && state.firstTap === null) {
+      const mark = cassetteAt(progress,state);
+      if (mark !== state.target) {
+        if (state.bouncedAt != null && (progress-state.bouncedAt)*state.duration < latchBounceMs-epsilon) {
+          if (receipt) receipt.ignored = true;
+          return null;
+        }
+        state.pairTiming.taps++;
+        if (state.bouncedAt != null) {
+          state.locked = mark;
+          return 'lose';
+        }
+        state.bouncedAt = progress;
+        return null;
+      }
+    }
     return pairTap(progress, state, () => {
       if (state.locked !== section.task.target) return 'lose';
       state.completed++;
       if (state.checks && state.completed < state.checks.length) return null;
       state.confirmed = true;
       return 'win';
-    }, () => { state.locked = cassetteAt(section.progress, section.task); });
+    }, () => { state.locked = cassetteAt(section.progress, section.task); }, receipt);
   },
   failed(progress, state) {
     return cassetteSection(progress, state).index > state.completed;

@@ -11,7 +11,7 @@ function deferred() {
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 function boundUser(id = '1') {
-  return { user: { id, nickname: `玩家${id}` }, accessToken: `token-${id}`,
+  return { user: { id, nickname: `玩家${id}`, phoneVerified: true }, accessToken: `token-${id}`,
     deviceBound: true, agentDeviceId: 'cid_fixture-device' };
 }
 
@@ -131,7 +131,7 @@ test('binding recovery welcomes with the current week rank once per owner and on
   check.resolve(restored);
   await recovery;
   await flush();
-  assert.equal(boardRequests.length, 1);
+  assert.equal(boardRequests.length, 2);
   assert.equal(boardRequests[0].period, 'week');
   assert.deepEqual(spoken, ['欢迎回来，你目前在本周排行榜第5名。']);
   assert.equal(page.data.right, '本周第5名');
@@ -140,13 +140,13 @@ test('binding recovery welcomes with the current week rank once per owner and on
   page.onHide();
   page.onShow();
   await flush();
-  assert.equal(boardRequests.length, 1);
+  assert.equal(boardRequests.length, 2);
   assert.equal(spoken.length, 1);
   page.onUnload();
   const relaunched = await loadGame({ initialSession: restored });
   relaunched.page.onShow();
   await flush();
-  assert.equal(relaunched.boardRequests.length, 1);
+  assert.equal(relaunched.boardRequests.length, 2);
   assert.equal(relaunched.spoken.length, 1);
   relaunched.page.onUnload();
 });
@@ -163,7 +163,7 @@ test('unbound startup checks connectivity through the public week board without 
     assert.equal(boardRequests[0].owner, null);
     publicBoard.resolve({ ...weeklyBoard(), me: null });
     await startup;
-    assert.equal(page.data.action, '单机开局');
+    assert.equal(page.data.action, '战役模式');
     assert.equal(page.data.secondaryAction, 'bind');
     assert.equal(page.data.secondaryDisabled, false);
     assert.deepEqual(spoken, []);

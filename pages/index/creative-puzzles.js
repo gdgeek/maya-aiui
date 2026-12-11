@@ -13,6 +13,25 @@ function scanningCell(progress, cells) {
   return Math.min(cells - 1, Math.floor((progress - SCAN_START) / (1 - SCAN_START) * cells));
 }
 
+export function scanEnd(progress,count) {
+  return SCAN_START+(scanningCell(progress,count)+1)*(1-SCAN_START)/count;
+}
+
+// An already correct coffee order can move on early. The deadline is
+// stored on the round so a pause, a replay and a tap see the same cup.
+// A last-frame pour used to vanish before the next paint. Keep its
+// face through the 440 ms splash and a short look towards the next cup.
+// Even repeated changes can borrow only one such beat from cup two.
+export function servedAt(p,duration,correct=true) {
+  const beat=duration>0?Math.min(.10,540/duration):.08;
+  const usual=correct?Math.min(.54,p+.14):.54;
+  return Math.max(usual,Math.min(p,.54)+beat);
+}
+export function orderCell(p,s) {
+  if (s.serveAt==null) return scanningCell(p,s.lamps.length);
+  return p<SCAN_START ? -1 : p<s.serveAt ? 0 : 1;
+}
+
 function cellX(index, count) {
   return 184 + (index - (count - 1) / 2) * (count === 4 ? 47 : 55);
 }
@@ -119,8 +138,11 @@ const puzzles = {
       if (this.timeout(state)) check(ctx, 290, 58, middle);
     },
     tap(progress, state) {
-      const index = scanningCell(progress, state.lamps.length);
+      const index = orderCell(progress,state);
       if (index >= 0) state.lamps[index] = !state.lamps[index];
+      if (index===0 && state.serveAt!=null) {
+        state.serveAt=servedAt(progress,state.duration,state.lamps[0]===state.plan[0]);
+      }
       return null;
     },
     timeout(state) {
@@ -152,9 +174,12 @@ const puzzles = {
         else drawUnitRow(ctx, x - units * 6 + 2, 55, units, available ? middle : quiet);
       }
     },
-    tap(progress, state) {
+    tap(progress, state, receipt) {
       const index = scanningCell(progress, state.batches.length);
-      if (index < 0 || state.taken[index]) return null;
+      if (index < 0 || state.taken[index]) {
+        if (state.countSocks && receipt) receipt.ignored = true;
+        return null;
+      }
       state.taken[index] = true;
       state.total += state.batches[index];
       if (state.total > state.goal) return 'lose';

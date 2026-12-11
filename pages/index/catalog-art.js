@@ -99,3 +99,30 @@ export function drawMark(ctx, value, x, y) {
   else if (value === 2) path(ctx, bright, 2, [x, y - 12, x + 11, y + 9, x - 11, y + 9, x, y - 12]);
   else path(ctx, bright, 2, [x, y - 13, x + 11, y, x, y + 13, x - 11, y, x, y - 13]);
 }
+
+export function rabbit(c,x,y,color) {
+  for(const d of [-1,1]) {
+    rect(c,x+4*d-2,y-15,4,11,color);
+    rect(c,x+4*d-1,y-13,2,6,'#111111');
+  }
+  rect(c,x-7,y-6,14,11,color);
+  rect(c,x-9,y-3,18,6,color);
+  for(const d of [-1,1]) rect(c,x+4*d-1,y-2,2,3,'#111111');
+  rect(c,x-1,y+1,2,2,'#111111');
+}
+
+// The last night-market pose and the first flight frame share the
+// passenger, glider and coordinates. Fold the carrot under the seat.
+export const boardingX=88, boardingY=43;
+export function carrotGlider(c,x,y,wing=1) {
+  rabbit(c,x,y,bright);
+  if(wing<=0) return;
+  c.fillStyle=bright;
+  c.beginPath(); c.moveTo(x-12*wing,y+6);
+  c.lineTo(x+24*wing,y+7); c.lineTo(x-9*wing,y+6+12*wing); c.fill();
+  if(wing>.6) {
+    rect(c,x-5,y+6,2,5,'#080808');
+    rect(c,x+2,y+10,2,4,'#080808');
+  }
+  for(const dy of [-6,0,6]) path(c,middle,3*wing,[x-11*wing,y+11,x-21*wing,y+11+dy*wing]);
+}

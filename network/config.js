@@ -3,3 +3,4 @@
 export const PUBLIC_ORIGIN = "https://g.4mr.cn";
 export const API_BASE = '/api/v1';
 export const GAME_ID = 'leqi-manufacturing';
+export const GAME_BUILD = '1.0.46';

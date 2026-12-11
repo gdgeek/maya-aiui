@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>码鸭夜市开张 · 第二周官卡试玩</title>
+  <link rel="stylesheet" href="/preview/night-market.css">
+</head>
+<body>
+  <main>
+    <header><strong>码鸭制造</strong><nav><a href="?week=1">第一周 · 原创战役</a>　<a href="?week=2">第二周 · 码鸭夜市</a></nav></header>
+    <h1>码鸭夜市 · 看一遍就开玩</h1>
+    <p class="how">所有关都只用一个动作。点画面任意位置，或按一下空格，就相当于单击镜腿。</p>
+    <div class="play-option">
+      <button id="continuous" type="button" aria-pressed="false" aria-describedby="playHint">不看示范连玩</button>
+      <span id="playHint">开启后自己闯关。过关自动接下一题，失误可重试。</span>
+    </div>
+    <section class="arcade" aria-label="关卡试玩">
+      <div class="heading"><span id="number"></span><h2 id="title"></h2><span id="mode"></span>
+        <button id="soundToggle" type="button" aria-label="操作音效和接星音乐" aria-pressed="false" title="开启操作音效和接星音乐">
+          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+            <path d="M2 7h4l5-4v14l-5-4H2Z"/>
+            <path class="muted" d="m14 8 4 4m0-4-4 4"/>
+            <path class="audible" d="M14 7q3 3 0 6m2-9q6 6 0 12"/>
+          </svg>
+          <span>声音关</span>
+        </button>
+      </div>
+      <label id="flightStart" hidden>起点
+        <select id="bossRound" aria-label="完整挑战或 Boss 练习">
+          <option value="0">完整挑战 · 从头开始</option>
+        </select>
+      </label>
+      <div id="stampPractice" hidden>
+        <strong id="practiceCount"></strong>
+        <button id="skipPractice">先练另一关</button>
+        <button id="leavePractice">退出补章</button>
+      </div>
+      <section id="encore" hidden aria-label="三关返场">
+        <div class="stamp-actions">
+          <strong id="encoreScore" role="status"></strong>
+          <button id="swapEncore" hidden>换一组</button>
+          <button id="leaveEncore">退出返场</button>
+        </div>
+        <ol id="encoreRoute"></ol>
+        <small id="encoreBest" hidden></small>
+      </section>
+      <p id="goal"></p>
+      <div id="endlessProgress" hidden>
+        <strong id="endlessTarget"></strong><span id="endlessBest"></span>
+        <span id="endlessSkill"></span>
+      </div>
+      <button class="screen" id="screen" aria-label="操作当前关卡">
+        <span id="instruction"></span>
+        <canvas id="board" width="1032" height="273" aria-label="眼镜关卡画面"></canvas>
+        <span id="turnMeter" hidden aria-hidden="true"></span>
+        <span id="pulse" hidden>点一下</span>
+      </button>
+      <dialog id="exitDialog" aria-labelledby="exitTitle">
+        <h2 id="exitTitle">是否退出本关？</h2>
+        <button id="exitSelect">
+          <span id="resumeChoice">继续游戏</span><span id="leaveChoice">退出本关</span>
+        </button>
+        <p>单击或按空格选择亮框</p>
+      </dialog>
+      <p id="status" role="status"></p>
+      <p id="drillReport" hidden></p>
+      <div class="controls">
+        <button id="tap" class="primary"></button>
+        <button id="compare" hidden aria-controls="lesson" aria-expanded="false">对照这局</button>
+        <button id="replayToggle" hidden aria-controls="replayPanel" aria-expanded="false">回看失误</button>
+        <button id="timeTurn" hidden>自己抓时机</button>
+        <button id="returnReplay" hidden>回到原局回看</button><button id="official" hidden>从头正式挑战</button>
+        <button id="practice">跟着练</button><button id="demo">再看示范</button>
+        <button id="pause">暂停</button>
+        <button id="retry">换一轮</button><button id="next">下一关 →</button>
+      </div>
+      <section id="replayPanel" hidden aria-labelledby="replayHeading">
+        <div class="replay-row"><h2 id="replayHeading">刚才怎么了？</h2><span id="replayTime"></span></div>
+        <p id="replayCause"></p>
+        <div id="replayAdvice" hidden>
+          <div><small id="adviceTime"></small><strong id="adviceAction"></strong></div>
+          <div class="replay-row">
+            <button id="compareRoute" aria-pressed="false" aria-controls="otherRoute">对照慢放</button>
+            <button id="practiceRoute" class="primary">练这一步</button>
+          </div>
+        </div>
+        <div id="replayViews">
+          <div>
+            <strong id="actualLabel" hidden>刚才的走法</strong>
+            <canvas id="replayBoard" width="1032" height="273" aria-label="失误前的游戏画面"></canvas>
+          </div>
+          <div id="otherRoute" hidden>
+            <strong id="otherLabel">另一种走法</strong>
+            <canvas id="otherBoard" width="1032" height="273" aria-label="从建议时刻改用另一种走法的模拟画面"></canvas>
+          </div>
+        </div>
+        <div class="replay-track">
+          <span id="adviceMark" hidden aria-hidden="true"></span>
+          <input id="replaySeek" type="range" step="1" aria-label="选择回看位置" aria-describedby="replayHelp">
+        </div>
+        <p id="replayHint"></p>
+        <div class="replay-row">
+          <button id="replayPlay">半速播放</button>
+          <button id="replayPractice" class="primary">从这里练习</button>
+          <button id="closeReplay">收起回看</button>
+        </div>
+        <p id="replayHelp">拖动滑条或用左右键选位置，按 P 半速播放或暂停。练习按原速进行，不计纪录，随时可以回到原局。</p>
+      </section>
+      <div id="bossOptions" hidden>
+        <button id="pickBoss">预览敌方头像</button>
+        <input id="bossFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <canvas id="bossPortrait" width="64" height="64" aria-label="母舰头像" hidden></canvas>
+        <button id="clearBoss" hidden>移除</button>
+        <span id="bossNote" role="status">可选本地图片，仅在本页显示，不上传。你始终驾驶码鸭战机。</span>
+      </div>
+      <div class="note"><span>点击画面或按空格操作 · P 暂停 · R 重试<span id="holdTip" hidden><br>自己玩时，长按画面或空格可选择退出本关</span></span><a id="stampLink" href="#stamps">本周集章</a><label>本轮种子 <input id="seed" inputmode="numeric" value="20261210"></label></div>
+    </section>
+    <section class="lesson" id="lesson">
+      <div id="attempt" hidden>
+        <div class="review-heading">
+          <h2 id="attemptTitle" tabindex="-1">刚才这一局</h2>
+          <button id="retryTop" class="primary">重练同局</button>
+        </div>
+        <p id="attemptHint"></p>
+        <div id="rhythm" hidden>
+          <strong id="beatSummary"></strong>
+          <div class="beat-row"><strong>你 · 低音</strong><div id="yourBeats"></div></div>
+          <div class="beat-row"><strong>示范 · 高音</strong><div id="demoBeats"></div></div>
+          <div class="beat-controls"><button id="playBeats">播放节奏</button><button id="beatSound" aria-label="游戏声音" aria-pressed="false">声音关</button><span id="beatTime"></span></div>
+        </div>
+      </div>
+      <h2 id="lessonTitle">照着这几张图玩</h2>
+      <div class="review-frames">
+        <div class="player-frames">
+          <div class="frame-nav">
+            <strong>你的操作</strong>
+            <button aria-label="你的操作上一张" aria-controls="mySteps">‹</button>
+            <span aria-live="polite" aria-atomic="true"></span>
+            <button aria-label="你的操作下一张" aria-controls="mySteps">›</button>
+          </div>
+          <ol id="mySteps" aria-label="你的操作"></ol>
+        </div>
+        <div>
+          <div class="frame-nav">
+            <strong>同局示范</strong>
+            <button aria-label="同局示范上一张" aria-controls="steps">‹</button>
+            <span aria-live="polite" aria-atomic="true"></span>
+            <button aria-label="同局示范下一张" aria-controls="steps">›</button>
+          </div>
+          <ol id="steps" aria-labelledby="lessonTitle"></ol>
+        </div>
+      </div>
+      <button id="tryAgain" class="primary" hidden>再试这一局</button>
+    </section>
+    <section id="stamps" class="menu" tabindex="-1" aria-labelledby="stampHeading">
+      <div>
+        <h2 id="stampHeading">本周集章</h2>
+        <p id="stampCounts"></p>
+        <small>「自己玩」过关盖章，带星的关卡还能升级。每关只留最好的一枚。<span id="stampScope">仅本标签页保存。</span></small>
+      </div>
+      <div class="stamp-actions">
+        <button id="nextStamp" class="primary"></button>
+        <button id="practiceStamps" hidden aria-describedby="practiceHint"></button>
+      </div>
+      <small id="practiceHint" hidden></small>
+      <div id="encoreOffer" hidden>
+        <button id="startEncore" aria-describedby="encoreHint">三关返场</button>
+        <small id="encoreHint"></small>
+      </div>
+    </section>
+    <div id="levels"></div>
+  </main>
+  <script type="module" src="/preview/night-market.js"></script>
+</body>
+</html>

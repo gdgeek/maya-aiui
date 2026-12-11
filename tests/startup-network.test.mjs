@@ -6,6 +6,7 @@ import { createScoreSession } from '../network/score-session.js';
 import { campaignMutationPrefix, encodeCampaignProgress } from '../pages/index/campaign-state.js';
 
 const origin = 'https://startup.example.test';
+const minigameRoute = '/api/v1/games/leqi-manufacturing/minigames';
 const campaignRoute = '/api/v1/games/leqi-manufacturing/campaign';
 const scoreRunRoute = '/api/v1/games/leqi-manufacturing/runs';
 const introFrameMs = 2600;
@@ -35,12 +36,12 @@ const account = nickname => ({ id: 'startup-owner', nickname, phoneVerified: tru
 
 // Run the actual .ink lifecycle/input methods and real networking helpers.
 // Canvas/audio are inert; page-owned timers and frames use a virtual clock.
-async function fixture(t, { credential = true, me, rank, savedCampaign, scoreRun, ignoreAbort = false, intro = false,
+async function fixture(t, { credential = true, me, rank, savedCampaign, scoreRun, minigames, ignoreAbort = false, intro = false,
   input = 'GlobalHook' } = {}) {
   const entries = new Map(), calls = [], navigations = [], exits = [], spoken = [];
   const storage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value),
     removeItem: key => entries.delete(key) };
-  let cloud = campaign(), time = 100, nextTimer = 0, nextFrame = 0;
+  let cloud = campaign(), history = null, time = 100, nextTimer = 0, nextFrame = 0;
   const timers = new Map();
   const frames = new Map();
   const setTimer = (callback, delay = 0) => {
@@ -77,9 +78,19 @@ async function fixture(t, { credential = true, me, rank, savedCampaign, scoreRun
     else if (pathname === '/api/v1/leaderboard') {
       response = rank ? rank(call) : call.authenticated ? board() : { ...board(), me: null };
     }
+    else if (pathname === minigameRoute) response = minigames ? minigames(call) : { items: [{ id: 'endless-descent', title: '是码鸭就下100层', scoreUnit: '层', unlocked: false, bestScore: null, unlockedAt: null }] };
     else if (pathname === scoreRunRoute) {
       assert.equal(call.method, 'POST');
       response = scoreRun ? scoreRun(call) : { runId: 'startup-test-run' };
+    }
+    else if (pathname === campaignRoute + '-record') {
+      if (call.method === 'GET') response = { record: history };
+      else {
+        const body = JSON.parse(options.body);
+        history = { maxCleared: Math.max(history?.maxCleared || 0, body.maxCleared),
+          maxStageReached: Math.max(history?.maxStageReached || 1, body.maxStageReached), updatedAt: new Date().toISOString() };
+        response = history;
+      }
     }
     else if (pathname === campaignRoute) {
       if (call.method === 'GET') response = savedCampaign ? savedCampaign(call) : cloud;
@@ -137,7 +148,8 @@ async function fixture(t, { credential = true, me, rank, savedCampaign, scoreRun
     page.startupIntro.finished = true;
     page.setData({ introImage: '', introContinue: false });
   }
-  t.after(async () => { page.onUnload(); timers.clear(); frames.clear(); await flush(); });
+  t.after(async () => { page.onUnload(); timers.clear(); frames.clear(); await flush();
+    assert.equal(calls.filter(call => call.pathname === campaignRoute).length, 0, 'no lifecycle path accesses historical campaign endpoints'); });
   async function finishStartup() {
     await flush();
     for (let index = 0; index < 5 && page.data.networkTitle; index++) { advance(1000); await flush(); }
@@ -175,7 +187,7 @@ test('network startup overlaps the intro, and the verified welcome waits for the
   assert.equal(f.requests('/api/v1/me').length, 1);
   identity.resolve({ user: account('最新昵称'), deviceBound: true, bound: true, rokidBound: false });
   await flush();
-  assert.equal(f.requests(campaignRoute).length, 1);
+  assert.equal(f.requests(campaignRoute).length, 0);
   assert.equal(f.requests('/api/v1/leaderboard').length, 1);
   f.advance(introFrameMs);
   assert.equal(f.page.data.introImage, introImages[1]);
@@ -195,8 +207,8 @@ test('network startup overlaps the intro, and the verified welcome waits for the
   await flush();
   assert.equal(f.page.data.introImage, '');
   assert.equal(f.page.data.networkTitle, '');
-  assert.equal(f.page.data.action, '冲分模式');
-  assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge');
+  assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.page.data.playerNickname, '最新昵称');
   assert.deepEqual(f.spoken, [weeklyWelcome]);
   assert.equal(f.requests('/api/v1/leaderboard').length, 1);
@@ -213,8 +225,8 @@ test('a control gesture opens the ready home menu without starting a mode', asyn
       keyGesture(f.page, code);
       await flush();
       assert.equal(f.page.data.introImage, '');
-      assert.equal(f.page.data.action, '单机开局');
-      assert.equal(f.page.data.secondaryLabel, '扫码绑定微信');
+      assert.equal(f.page.data.action, '战役模式');
+      assert.equal(f.page.data.secondaryLabel, '挑战模式');
       assert.equal(f.page.mode, undefined);
       assert.equal(f.page.scores.active(), null);
       assert.deepEqual(f.navigations, []);
@@ -231,13 +243,13 @@ test('the Enter event paired with a temple contact does not start a game, but th
   keyGesture(f.page, 'Enter');
   await flush();
   assert.equal(f.page.data.introImage, '');
-  assert.equal(f.page.data.action, '单机开局');
+  assert.equal(f.page.data.action, '战役模式');
   assert.equal(f.page.mode, undefined);
 
   f.advance(100);
   keyGesture(f.page, 'Enter');
   await flush();
-  assert.equal(f.page.mode, 'sprint');
+  assert.equal(f.page.mode, 'campaign');
   assert.equal(f.page.scores.active(), null, 'an unbound launch stays local');
 });
 
@@ -265,8 +277,8 @@ test('a second temple tap cannot restart startup while the intro closes on the n
   await flush();
   assert.equal(f.page.data.introImage, '');
   assert.equal(f.page.data.introContinue, false);
-  assert.equal(f.page.data.action, '冲分模式');
-  assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge');
+  assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.page.mode, undefined);
   assert.deepEqual(f.spoken, [weeklyWelcome]);
   assert.equal(f.calls.length, requestCount);
@@ -301,8 +313,8 @@ test('keypress and tap during verification cannot skip the intro or interrupt th
   keyGesture(f.page, 'Enter');
   await flush();
   assert.equal(f.requests('/api/v1/me').length, 1);
-  assert.equal(f.page.data.action, '冲分模式');
-  assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge');
+  assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.deepEqual(f.spoken, [weeklyWelcome]);
   assert.equal(f.page.scores.active(), null);
 });
@@ -333,7 +345,7 @@ test('a connection timeout enables continue mid-intro and binding stays disabled
   await f.finishStartup();
   assert.equal(attempts, 2);
   assert.equal(f.page.data.introImage, '');
-  assert.equal(f.page.data.action, '冲分模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge');
   assert.deepEqual(f.spoken, [weeklyWelcome]);
   assert.equal(f.page.scores.active(), null);
 });
@@ -368,12 +380,33 @@ test('the six intro images each play for 2.6 seconds, then a temple tap leaves t
   await flush();
   assert.equal(f.page.data.introImage, '');
   assert.equal(f.page.data.introContinue, false);
-  assert.equal(f.page.data.action, '单机开局');
-  assert.equal(f.page.data.secondaryLabel, '扫码绑定微信');
+  assert.equal(f.page.data.action, '战役模式');
+  assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.page.mode, undefined);
   assert.deepEqual(f.spoken, []);
   assert.equal(f.page.scores.active(), null);
   assert.ok(f.calls.every(call => call.pathname === '/api/v1/leaderboard' && !call.authenticated));
+});
+
+test('a new scan binding starts exactly one ranked challenge after startup verifies and prepares the run', async t => {
+  const f = await fixture(t, { credential: false });
+  await f.finishStartup();
+  f.page.pressSecondary();
+  assert.deepEqual(f.navigations, ['/pages/account/index?entry=bind']);
+  f.page.onHide();
+  f.client.acceptSession({ origin, accessToken: 'a'.repeat(64), deviceBound: true,
+    agentDeviceId: 'startup-fixture-device', expiresAt: '2035-01-01T00:00:00Z', user: account('刚绑定') });
+  f.client.queueChallengeAfterBinding();
+
+  f.page.onShow();
+  await f.finishStartup();
+  assert.equal(f.page.mode, 'sprint');
+  assert.equal(f.page.phase, 'cue');
+  assert.equal(f.page.game.id, 'moon');
+  assert.equal(f.page.scores.active()?.runId, 'startup-test-run');
+  assert.equal(f.client.consumeChallengeAfterBinding(), false);
+  assert.equal(f.requests('/api/v1/me').length, 1);
+  assert.equal(f.requests(scoreRunRoute).length, 1);
 });
 
 test('a verified account waits at the continue prompt, then its first ranked selection opens without another request', async t => {
@@ -398,14 +431,14 @@ test('a verified account waits at the continue prompt, then its first ranked sel
   await flush();
   assert.equal(f.page.data.introImage, '');
   assert.equal(f.page.data.introContinue, false);
-  assert.equal(f.page.data.action, '冲分模式');
-  assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge');
+  assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.deepEqual(f.exits, []);
   assert.deepEqual(f.spoken, [weeklyWelcome]);
 
   const beforeSelection = f.calls.length;
   const selectedAt = f.now();
-  f.page.pressAction();
+  f.page.pressSecondary();
   assert.equal(f.page.data.networkTitle, '');
   await flush();
   assert.equal(f.page.mode, 'sprint');
@@ -446,9 +479,9 @@ test('the continue prompt waits for the ranked grant, then scoring opens immedia
   f.advance(901);
   keyGesture(f.page, 'Enter');
   await flush();
-  assert.equal(f.page.data.action, '冲分模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge');
   const beforeSelection = f.calls.length;
-  f.page.pressAction();
+  f.page.pressSecondary();
   assert.equal(f.page.data.networkTitle, '');
   await flush();
   assert.equal(f.page.phase, 'cue');
@@ -473,9 +506,10 @@ test('a delayed last intro tick presents the final image and still offers local 
   assert.equal(f.page.data.networkTitle, '');
   await flush();
   assert.equal(f.page.data.introImage, '');
-  assert.equal(f.page.mode, 'sprint');
-  assert.equal(f.page.phase, 'cue');
-  assert.equal(f.page.game.id, 'moon');
+  assert.equal(f.page.mode, 'campaign');
+  assert.equal(f.page.phase, 'story');
+  assert.equal(f.page.campaignStage.game.id, 'moon');
+  assert.equal(f.page.lives, 4); assert.equal(f.page.scoring.points, 0);
   assert.equal(f.page.data.showChoices, false);
   assert.equal(f.page.scores.active(), null);
   assert.deepEqual(f.spoken, []);
@@ -515,8 +549,8 @@ test('a failed required ranked grant falls back entirely to offline mode', async
   f.page.pressAction();
   assert.equal(f.page.data.networkTitle, '');
   await flush();
-  assert.equal(f.page.mode, 'sprint');
-  assert.equal(f.page.phase, 'cue');
+  assert.equal(f.page.mode, 'campaign');
+  assert.equal(f.page.phase, 'story');
   assert.equal(f.page.scores.active(), null);
   assert.equal(f.calls.length, beforeSelection);
 });
@@ -531,12 +565,12 @@ test('a hanging required ranked grant opens the offline gate and a late reply ca
   const request = f.requests(scoreRunRoute)[0];
   assert.ok(request);
   assert.equal(request.signal.aborted, false);
-  assert.equal(f.requests(campaignRoute).length, 1);
+  assert.equal(f.requests(campaignRoute).length, 0);
   assert.equal(f.requests('/api/v1/leaderboard').length, 1);
 
   ranking.resolve(board());
   await flush();
-  assert.equal(f.page.data.introContinue, false, 'campaign and rank cannot open the gate while the grant is missing');
+  assert.equal(f.page.data.introContinue, false, 'rank cannot open the gate while the grant is missing');
   f.advance(6501);
   await flush();
   assert.equal(request.signal.aborted, true, 'the required run request is canceled by the startup timeout');
@@ -558,8 +592,8 @@ test('a hanging required ranked grant opens the offline gate and a late reply ca
   f.page.pressAction();
   assert.equal(f.page.data.networkTitle, '');
   await flush();
-  assert.equal(f.page.mode, 'sprint');
-  assert.equal(f.page.phase, 'cue');
+  assert.equal(f.page.mode, 'campaign');
+  assert.equal(f.page.phase, 'story');
   assert.equal(f.page.scores.active(), null, 'the late grant must not rank the local run');
   assert.equal(f.calls.length, beforeSelection);
 });
@@ -583,21 +617,21 @@ test('hiding during the intro pauses the current image and preserves its remaini
 function assertOffline(page) {
   assert.equal(page.data.networkTitle || '', '');
   assert.equal(page.phase, 'ready');
-  assert.equal(page.data.action, '单机开局');
-  assert.equal(page.data.secondaryLabel, '绑定微信');
+  assert.equal(page.data.action, '战役模式');
+  assert.equal(page.data.secondaryLabel, '挑战模式');
   assert.equal(page.data.secondaryAction, 'bind-disabled');
   assert.equal(page.data.secondaryDisabled, true);
   assert.equal(page.data.accountAvailable, false);
   assert.match(page.data.prompt, /离线模式/);
   assert.equal(page.data.playerNickname, '');
   assert.equal(page.data.playerWeeklyRank, '');
-  assert.equal(page.campaignRecord, null);
+  assert.equal(page.campaignOwner, null);
 }
 
 test('startup without a saved credential offers the normal local/bind choices without private requests', async t => {
   const f = await fixture(t, { credential: false }); await f.finishStartup();
   assert.equal(f.page.data.networkTitle || '', '');
-  assert.equal(f.page.data.action, '单机开局'); assert.equal(f.page.data.secondaryLabel, '扫码绑定微信');
+  assert.equal(f.page.data.action, '战役模式'); assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.page.data.showChoices, true); assert.equal(f.page.data.playerNickname, '');
   assert.equal(f.page.data.secondaryDisabled, false);
   assert.deepEqual(f.calls.map(({ pathname, method, period, authenticated }) => ({ pathname, method, period, authenticated })),
@@ -612,8 +646,8 @@ test('an unsigned existing binding can open the upgrade confirmation even after 
     body: { error: { code: 'DEVICE_SIGNATURE_REQUIRED', message: '请升级绑定' } } }) });
   await f.finishStartup();
   assert.equal(f.page.offline, false);
-  assert.equal(f.page.data.action, '单机开局');
-  assert.equal(f.page.data.secondaryLabel, '升级绑定');
+  assert.equal(f.page.data.action, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'upgrade');
   assert.equal(f.page.data.accountAvailable, true);
   f.page.pressSecondary();
   assert.deepEqual(f.navigations, ['/pages/account/index?entry=upgrade']);
@@ -656,49 +690,49 @@ test('startup without a saved credential disables binding when its public weekly
   assert.equal(f.calls.length, 1);
   f.page.pressAction();
   await flush();
-  assert.equal(f.page.mode, 'sprint');
+  assert.equal(f.page.mode, 'campaign');
   assert.equal(f.page.scores.active(), null);
 });
 
-test('startup blocks input and nickname until verified identity, campaign and rank all finish', async t => {
-  const identity = deferred(), checkpoint = deferred(), ranking = deferred();
-  const f = await fixture(t, { me: () => identity.promise, savedCampaign: () => checkpoint.promise, rank: () => ranking.promise });
+test('startup waits for verified identity, rank and ranked grant without reading campaign progress', async t => {
+  const identity = deferred(), ranking = deferred(), grant = deferred();
+  const f = await fixture(t, { me: () => identity.promise,
+    savedCampaign: () => { assert.fail('startup does not read historical campaign progress'); },
+    rank: () => ranking.promise, scoreRun: () => grant.promise });
   await flush();
   assert.ok(f.page.data.networkTitle); assert.equal(f.page.data.playerNickname, '');
   assert.equal(f.requests('/api/v1/me').length, 1);
   assert.equal(f.requests(campaignRoute).length, 0); assert.equal(f.requests('/api/v1/leaderboard').length, 0);
-  assert.equal(f.requests(scoreRunRoute).length, 0, 'an unverified identity cannot prepare a ranked run');
-  await f.pressBlocked();
-  identity.resolve({ user: account('最新昵称'), deviceBound: true, bound: true, rokidBound: false });
-  await flush();
-  assert.ok(f.requests(campaignRoute).length > 0, 'campaign must start before rank completes');
-  assert.ok(f.requests('/api/v1/leaderboard').length > 0, 'rank must start before campaign completes');
-  assert.ok(f.page.data.networkTitle); assert.equal(f.page.data.playerNickname, '');
-  await f.pressBlocked();
+  assert.equal(f.requests(scoreRunRoute).length, 0); await f.pressBlocked();
+  identity.resolve({ user: account('最新昵称'), deviceBound: true, bound: true, rokidBound: false }); await flush();
+  assert.equal(f.requests(campaignRoute).length, 0);
+  assert.equal(f.requests('/api/v1/leaderboard').length, 1); assert.equal(f.requests(scoreRunRoute).length, 1);
+  assert.ok(f.page.data.networkTitle); assert.equal(f.page.data.playerNickname, ''); await f.pressBlocked();
   ranking.resolve(board()); await flush();
-  assert.ok(f.page.data.networkTitle, 'one successful secondary request cannot release the start menu');
-  await f.pressBlocked();
-  checkpoint.resolve(campaign()); await f.finishStartup();
+  assert.ok(f.page.data.networkTitle, 'rank alone cannot release the menu without its ranked grant'); await f.pressBlocked();
+  grant.resolve({ runId: 'startup-test-run' }); await f.finishStartup();
   assert.equal(f.page.data.networkTitle || '', ''); assert.equal(f.page.data.playerNickname, '最新昵称');
-  assert.equal(f.page.data.action, '冲分模式'); assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge'); assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.page.data.showChoices, true); assert.equal(f.page.scores.active(), null);
-  assert.equal(f.requests('/api/v1/leaderboard').length, 1, 'startup rank also feeds the HUD and welcome');
+  assert.equal(f.requests('/api/v1/leaderboard').length, 1);
 });
 
-test('choosing campaign consumes the startup snapshot and opens the saved stage without another request', async t => {
+test('choosing campaign always opens stage one without reading the historical startup save', async t => {
   const saved = { ...campaign(encodeCampaignProgress({ ...progress(10), lives: 4 })),
     revision: 2, mutationId: `${campaignMutationPrefix}0000000000000002` };
   const f = await fixture(t, { savedCampaign: () => saved });
   await f.finishStartup();
   assert.equal(f.page.data.networkTitle || '', '');
-  assert.equal(f.requests(campaignRoute).filter(call => call.method === 'GET').length, 1);
+  assert.equal(f.requests(campaignRoute).length, 0);
   const beforeSelection = f.calls.length;
-  f.page.pressSecondary();
+  f.page.pressAction();
   assert.equal(f.page.data.networkTitle, '');
   await flush();
-  assert.equal(f.calls.length, beforeSelection);
-  assert.equal(f.page.mode, 'campaign'); assert.equal(f.page.campaignRecord.offset, 10);
-  assert.equal(f.page.checkpoint.offset, 10, 'a reopened campaign resumes its first uncleared stage');
+  assert.deepEqual(f.calls.slice(beforeSelection).map(call => call.pathname), [campaignRoute + '-record'],
+    'starting a fresh campaign queues only its independent historical record');
+  assert.equal(f.page.mode, 'campaign');
+  assert.equal(f.page.checkpoint.offset, 0, 'each entry begins at the first stage');
+  assert.equal(f.page.scoring.points, 0);
   assert.equal(f.page.lives, 4); assert.equal(f.page.scores.active(), null);
 });
 
@@ -706,9 +740,9 @@ test('valid empty campaign and no public weekly rank still complete startup with
   const f = await fixture(t, { savedCampaign: () => campaign(null), rank: () => ({ ...board(), me: null }) });
   await f.finishStartup();
   assert.equal(f.page.data.networkTitle || '', ''); assert.equal(f.page.data.playerNickname, '最新昵称');
-  assert.equal(f.page.data.action, '冲分模式'); assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryAction, 'challenge'); assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.requests(campaignRoute).filter(call => call.method === 'PUT').length, 0,
-    'startup preloading must not allocate a new campaign for a player who has not selected it');
+    'startup does not create a campaign cloud save');
   assert.equal(f.page.scores.active(), null);
 });
 
@@ -717,7 +751,7 @@ test('a revoked credential returns to binding instead of retrying a cleared bear
     body: { error: { code: 'LOGIN_REQUIRED', message: 'expired test credential' } } }) });
   await f.finishStartup();
   assert.equal(f.page.data.networkTitle || '', ''); assert.equal(f.page.data.playerNickname, '');
-  assert.equal(f.page.data.action, '单机开局'); assert.equal(f.page.data.secondaryLabel, '扫码绑定微信');
+  assert.equal(f.page.data.action, '战役模式'); assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.client.storedSession(), null);
   assert.equal(f.requests(campaignRoute).length, 0);
   const publicReads = f.requests('/api/v1/leaderboard');
@@ -725,22 +759,52 @@ test('a revoked credential returns to binding instead of retrying a cleared bear
   assert.equal(publicReads[0].authenticated, false);
   assert.equal(f.requests(scoreRunRoute).length, 0);
   f.page.pressAction(); await flush();
-  assert.equal(f.page.mode, 'sprint'); assert.equal(f.page.scores.active(), null);
+  assert.equal(f.page.mode, 'campaign'); assert.equal(f.page.scores.active(), null);
 });
 
 test('startup API and protocol failures require explicit local play without creating a ranked run', async t => {
   const cases = [
     ['identity offline', { me: () => { throw new Error('test network unavailable'); } }],
-    ['campaign endpoint missing', { savedCampaign: () => ({ httpStatus: 404, body: { error: { code: 'NOT_FOUND', message: 'missing test route' } } }) }],
     ['rank offline after successful identity', { rank: () => { throw new Error('test rank unavailable'); } }],
-    ['invalid campaign snapshot', { savedCampaign: () => ({ revision: 1, state: null, mutationId: '00000000000000000000000000000001' }) }],
     ['invalid weekly result', { rank: () => ({ period: 'all', items: [], me: null }) }],
   ];
   for (const [label, options] of cases) await t.test(label, async child => {
     const f = await fixture(child, options); await f.finishStartup(); assertOffline(f.page);
     assert.equal(f.page.scores.active(), null); assert.equal(f.page.mode, undefined, 'failure must not auto-start a game');
     f.page.pressAction(); await flush();
-    assert.equal(f.page.mode, 'sprint'); assert.equal(f.page.scores.active(), null, 'manual offline play must ignore any partially confirmed account');
+    assert.equal(f.page.mode, 'campaign'); assert.equal(f.page.scores.active(), null, 'manual offline play must ignore any partially confirmed account');
+  });
+});
+
+test('historical campaign 404, bad data and hanging requests cannot delay or fail startup', async t => {
+  const cases = [
+    ['missing endpoint', () => ({ httpStatus: 404, body: { error: { code: 'NOT_FOUND', message: 'missing old route' } } })],
+    ['invalid snapshot', () => ({ revision: 1, state: { broken: true }, mutationId: 'broken' })],
+    ['hanging old endpoint', () => new Promise(() => {})],
+  ];
+  for (const [label, savedCampaign] of cases) await t.test(label, async child => {
+    const f = await fixture(child, { savedCampaign }); await f.finishStartup();
+    assert.equal(f.page.data.networkTitle, ''); assert.equal(f.page.offline, false);
+    assert.equal(f.page.data.secondaryLabel, '挑战模式'); assert.equal(f.requests(campaignRoute).length, 0);
+    f.page.pressAction(); await flush();
+    assert.equal(f.page.mode, 'campaign'); assert.equal(f.page.checkpoint.offset, 0);
+    assert.equal(f.page.lives, 4); assert.equal(f.page.scoring.points, 0);
+    f.page.onHide(); f.advance(1000); f.page.onShow(); await flush();
+    assert.equal(f.requests(campaignRoute).length, 0);
+  });
+});
+
+test('the collection list starts independently and never delays startup when unavailable or hanging', async t => {
+  for (const kind of ['404', 'hanging']) await t.test(kind, async child => {
+    const wait = deferred();
+    const f = await fixture(child, { minigames: () => kind === '404'
+      ? { httpStatus: 404, body: { error: { code: 'NOT_FOUND', message: 'collection not deployed' } } } : wait.promise });
+    await f.finishStartup();
+    assert.equal(f.page.data.networkTitle, ''); assert.equal(f.page.offline, false);
+    assert.equal(f.page.data.secondaryLabel, '挑战模式'); assert.equal(f.requests(minigameRoute).length, 1);
+    assert.equal(f.requests(campaignRoute).length, 0);
+    f.page.pressAction(); await flush(); assert.equal(f.page.mode, 'campaign'); assert.equal(f.page.checkpoint.offset, 0);
+    wait.resolve({ items: [] });
   });
 });
 
@@ -774,7 +838,7 @@ test('showing the offline page again restores the verified account after a succe
   await f.finishStartup();
   assert.equal(f.page.data.playerNickname, '最新昵称');
   assert.equal(f.page.data.playerWeeklyRank, '本周第3名');
-  assert.equal(f.page.data.secondaryLabel, '战役模式');
+  assert.equal(f.page.data.secondaryLabel, '挑战模式');
   assert.equal(f.page.data.secondaryDisabled, false);
   assert.equal(f.page.scores.active(), null);
 });

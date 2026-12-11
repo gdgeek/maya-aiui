@@ -6,6 +6,10 @@ import { createGameClient } from '../network/client.js';
 import { createScoreSession } from '../network/score-session.js';
 import { getSprintBlock } from '../pages/index/sprint-course.js';
 
+const challengeSession = (id = 'mechanism-player') => ({ accessToken: 'challenge-token-' + id, deviceBound: true,
+  user: { id, phoneVerified: true } });
+function challengeClient() { const current = challengeSession(); return { session: () => current }; }
+
 async function loadGame({ client, scores, identity, localStorage, wx, clock, requestFrame, timers }) {
   const file = new URL('../pages/index/index.ink', import.meta.url);
   const content = await readFile(file, 'utf8');
@@ -16,7 +20,7 @@ async function loadGame({ client, scores, identity, localStorage, wx, clock, req
     const module = await import(new URL(match[2], file));
     for (const field of match[1].split(',').map(value => value.trim())) {
       names.push(field);
-      const helpers = { gameClient, createScoreSession: () => scores,
+      const helpers = { gameClient, createScoreSession: () => ({ beginPrepared: () => false, preload: async () => false, ...scores }),
         getAgentDeviceId: identity || module.getAgentDeviceId };
       values.push(helpers[field] ?? module[field]);
     }
@@ -27,8 +31,8 @@ async function loadGame({ client, scores, identity, localStorage, wx, clock, req
     clock ? { now: clock } : globalThis.performance, requestFrame || globalThis.requestAnimationFrame,
     timers?.setTimeout || globalThis.setTimeout, timers?.clearTimeout || globalThis.clearTimeout);
   const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value); },
-    render: definition.paint, animate: definition.queueFrame,
-    paint() {}, queueFrame() {}, showScene() {}, prepareRound() { this.phase = 'cue'; } };
+    render: definition.paint, animate: definition.queueFrame, prepareLive: definition.prepareRound,
+    paint() {}, queueFrame() {}, showScene(_scenes, time, proceed) { proceed(time); }, prepareRound() { this.phase = 'cue'; } };
   page.onLoad({});
   page.visible = true;
   return page;
@@ -65,7 +69,7 @@ test('completed cloud sprints retain their score and successful upload when excl
       client.acceptSession({ origin, accessToken: 'test-token', expiresAt: '2035-01-01T00:00:00Z',
         deviceBound: true, agentDeviceId: 'cid_completed-cloud-sprint', user: { id: 'test-user', phoneVerified: true } });
       assert.equal(await scores.preload(), true);
-      page.playPress(0);
+      await page.startSprint(0);
       page.scoring = { points: 10, attempted: 12, cleared: 10, maxCombo: 6, perfects: 2 };
       page.sprintSplits = Array.from({ length: 12 }, (_, index) => Math.min(index + 1, 10));
       page.lives = 0;
@@ -95,7 +99,7 @@ test('a device ID without a local bearer never restores a cloud account', async 
   page.context = {};
   await page.restoreDeviceSession();
   page.showHome(0);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
   assert.equal(page.data.accountAvailable, true);
 });
@@ -114,7 +118,7 @@ function cachedDeviceClient(fetcher = () => { assert.fail('an unverified bearer 
 const confirmedDevice = () => ({ ok: true, status: 200,
   json: async () => ({ deviceBound: true, bound: true, user: { id: 'old-wechat', phoneVerified: true } }) });
 
-test('starting offline during a device bearer check ignores its late response', async () => {
+test('starting a local campaign during device verification stays local when confirmation arrives', async () => {
   let finishCheck;
   let signal;
   const client = cachedDeviceClient((_url, options) => {
@@ -129,13 +133,19 @@ test('starting offline during a device bearer check ignores its late response', 
   assert.equal(page.data.showBinding, false);
   assert.equal(client.session(), null);
   await page.startSprint(0);
-  assert.equal(page.mode, 'sprint');
-  assert.equal(page.sprintUserId, null);
-  assert.equal(signal.aborted, true);
+  assert.equal(page.phase, 'ready', 'unverified identity cannot enter challenge mode');
+  await page.startCampaign(0);
+  assert.equal(page.mode, 'campaign');
+  assert.equal(page.lives, 4);
+  assert.equal(signal.aborted, false);
+  const scoring = page.scoring;
   finishCheck(confirmedDevice());
   await recovery;
-  assert.equal(client.session(), null);
+  assert.equal(client.session().accessToken, 'old-token');
   assert.equal(client.storedSession().accessToken, 'old-token');
+  assert.equal(page.mode, 'campaign');
+  assert.equal(page.phase, 'cue');
+  assert.equal(page.scoring, scoring);
 });
 
 test('switching to a different device ID clears the former local identity and queue', async () => {
@@ -146,7 +156,7 @@ test('switching to a different device ID clears the former local identity and qu
   assert.equal(client.storedSession(), null);
   assert.equal(client.session(), null);
   assert.equal(client.pending(), null);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
 });
 
@@ -159,12 +169,14 @@ test('an unavailable device ID leaves the cached account private and permits an 
   assert.equal(client.session(), null);
   assert.equal(client.storedSession().accessToken, 'old-token');
   assert.equal(client.pending(), null);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, false);
   assert.equal(page.data.accountAvailable, false);
   await page.startSprint(0);
-  assert.equal(page.sprintUserId, null);
-  assert.equal(page.mode, 'sprint');
+  assert.equal(page.phase, 'ready', 'unverified identity cannot enter challenge mode');
+  await page.startCampaign(0);
+  assert.equal(page.lives, 4);
+  assert.equal(page.mode, 'campaign');
   await client.confirmDeviceSession('cid_old-device');
   assert.equal(client.pending().runId, 'old-run');
 });
@@ -181,11 +193,11 @@ test('an offline bearer check preserves the queue without trusting the cached id
   assert.equal(client.session(), null);
   assert.equal(client.storedSession().accessToken, 'old-token');
   assert.equal(client.pending(), null);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   offline = false;
   await page.restoreDeviceSession();
   assert.equal(client.pending().runId, 'old-run');
-  assert.equal(page.data.action, '冲分模式');
+  assert.equal(page.data.secondaryAction, 'challenge');
 });
 
 test('a remote WeChat unlink clears the cached binding and restores the scan entry at startup', async () => {
@@ -201,7 +213,7 @@ test('a remote WeChat unlink clears the cached binding and restores the scan ent
   assert.deepEqual(requests, ['/api/v1/me']);
   assert.equal(client.storedSession(), null);
   assert.equal(client.pending(), null);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
   assert.equal(page.data.accountAvailable, true);
 });
@@ -209,17 +221,22 @@ test('a remote WeChat unlink clears the cached binding and restores the scan ent
 test('a valid cached device binding is checked online without rotating its token or losing its queue', async () => {
   const requests = [];
   const client = cachedDeviceClient(async url => {
-    requests.push(new URL(url).pathname);
+    const path = new URL(url).pathname;
+    requests.push(path);
+    if (path.endsWith('/minigames')) return { ok: true, status: 200, json: async () => ({ items: [] }) };
+    if (path.endsWith('/campaign-record')) return { ok: true, status: 200, json: async () => ({ record: null }) };
     return confirmedDevice();
   });
   const page = await loadGame({ client, scores: { reset() {} }, identity: () => 'cid_old-device' });
   page.context = {};
   await page.restoreDeviceSession();
-  // The persistent header and cancellable welcome speech have separate reads.
-  assert.deepEqual(requests, ['/api/v1/me', '/api/v1/leaderboard', '/api/v1/leaderboard']);
+  // Restored ownership starts independent history/collection reads; the header
+  // and cancellable welcome speech retain their separate week-board reads.
+  assert.deepEqual(requests, ['/api/v1/me', '/api/v1/games/leqi-manufacturing/minigames',
+    '/api/v1/games/leqi-manufacturing/campaign-record', '/api/v1/leaderboard', '/api/v1/leaderboard']);
   assert.equal(client.session().accessToken, 'old-token');
   assert.equal(client.pending().runId, 'old-run');
-  assert.equal(page.data.action, '冲分模式');
+  assert.equal(page.data.secondaryAction, 'challenge');
   assert.equal(page.data.showBinding, false);
 });
 
@@ -291,7 +308,7 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
 
   const first = await boot(firstClient);
   assert.equal(first.data.showBinding, false);
-  assert.equal(first.data.action, '冲分模式');
+  assert.equal(first.data.secondaryAction, 'challenge');
   assert.equal(firstClient.session().accessToken, credential.accessToken);
   assert.equal(checks(), 1);
   for (let resume = 0; resume < 2; resume++) {
@@ -322,7 +339,7 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
     'a revoked credential must not upload the queued result or request a grant');
   assert.equal(second.data.showBinding, true);
   assert.equal(second.data.accountAvailable, true);
-  assert.equal(second.data.action, '单机开局');
+  assert.equal(second.data.action, '战役模式');
   second.onUnload();
 
   const beforeThirdLaunch = requests.length;
@@ -334,7 +351,7 @@ test('second and third fresh launches keep the scan entry after a remote unlink 
   assert.equal(thirdClient.session(), null);
   assert.equal(third.data.showBinding, true);
   assert.equal(third.data.accountAvailable, true);
-  assert.equal(third.data.action, '单机开局');
+  assert.equal(third.data.action, '战役模式');
   third.onUnload();
 });
 
@@ -357,7 +374,7 @@ test('a stable device ID with an expired bearer still requires a fresh scan', as
   await page.restoreDeviceSession();
   page.showHome(0);
   assert.equal(client.session(), null);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
   assert.equal(page.data.accountAvailable, true);
 });
@@ -368,29 +385,29 @@ test('returning from binding hides the scan action and signing out shows it agai
   const page = await loadGame({ client: { session: () => user }, scores });
   page.context = {};
   page.showHome(0);
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
 
-  user = { user: { id: '1', nickname: '码鸭玩家' }, accessToken: 'test-token' };
+  user = { ...challengeSession('1'), user: { id: '1', phoneVerified: true, nickname: '码鸭玩家' } };
   page.onShow();
-  assert.equal(page.data.action, '冲分模式');
+  assert.equal(page.data.secondaryAction, 'challenge');
   assert.equal(page.data.showBinding, false);
   assert.equal(page.data.playerNickname, '码鸭玩家');
-  assert.equal(page.data.left, '小关 +1 · Boss +3');
+  assert.equal(page.data.left, '三轮战役 · 每 20 关保存');
 
   user = null;
   page.onShow();
-  assert.equal(page.data.action, '单机开局');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
   assert.equal(page.data.playerNickname, '');
-  assert.equal(page.data.left, '小关 +1 · Boss +3');
+  assert.equal(page.data.left, '三轮战役 · 每 20 关保存');
 });
 
 test('one press selects the displayed highlight at the two-option home', async () => {
   const page = await loadGame({ client: { session: () => null }, scores: { reset() {} } });
   const actions = [];
   page.openAccount = () => actions.push('scan');
-  page.startSprint = () => actions.push('play');
+  page.startCampaign = () => actions.push('play');
   page.context = {};
   page.showHome(0);
   const windows = [0, 2599, 2600, 4699, 4700, 6800];
@@ -406,10 +423,12 @@ test('one press selects the displayed highlight at the two-option home', async (
 test('an unbound result cycles both choices and a single press selects the displayed option', async () => {
   let time = 1000, frame;
   const navigations = [];
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+  let current = challengeSession();
+  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null },
     clock: () => time, requestFrame(callback) { frame = callback; return 0; },
     wx: { navigateTo(options) { navigations.push(options.url); } } });
   await page.startSprint(0);
+  current = null;
   page.context = new Proxy({}, { get: (target, key) => target[key] ?? (() => {}) });
   page.paint = page.render;
   page.queueFrame = page.animate;
@@ -439,9 +458,11 @@ test('an unbound result cycles both choices and a single press selects the displ
   assert.equal(restarts.length, 2, 'directly tapping the retry button always starts another run');
 });
 
-test('an unbound result resets its highlight after cancelling a scan or returning from the background', async () => {
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null } });
+test('returning after result binding revocation discards the former result and resets the unbound home', async () => {
+  let current = challengeSession();
+  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null } });
   await page.startSprint(0);
+  current = null;
   page.context = {};
   page.scoring.points = 2;
   page.sprintSplits = [1, 2];
@@ -451,15 +472,17 @@ test('an unbound result resets its highlight after cancelling a scan or returnin
   page.data.homeIndex = 1;
   page.onHide();
   page.onShow();
-  assert.equal(page.phase, 'sprintResult');
+  assert.equal(page.phase, 'ready');
+  assert.equal(page.data.action, '战役模式');
   assert.equal(page.data.showBinding, true);
   assert.equal(page.data.homeIndex, 0);
-  assert.equal(page.data.title, title);
-  assert.equal(page.sprintRecord, record, 'returning must not record or settle the completed run again');
+  assert.notEqual(page.data.title, title);
+  assert.notEqual(page.sprintRecord, record);
+  assert.equal(page.sprintRecord.points, 0, 'the former account record does not carry into the unbound menu');
 });
 
 test('a bound result keeps a single retry action', async () => {
-  const current = { accessToken: 'token', user: { id: '1' } };
+  const current = challengeSession('1');
   const page = await loadGame({ client: { session: () => current }, scores: {
     reset() {}, active: () => null, beginPrepared: () => false, preload: async () => false,
   } });
@@ -469,26 +492,30 @@ test('a bound result keeps a single retry action', async () => {
   assert.equal(page.data.action, '单击再来一局');
 });
 
-test('an offline home and result keep binding visibly disabled and let the player start locally', async () => {
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+test('an offline home disables binding and opens a local campaign while direct challenge entry is guarded', async () => {
+  const page = await loadGame({ client: { session: () => null }, scores: { reset() {},
+    active() { assert.fail('offline campaign does not inspect a ranked run'); },
+    beginPrepared() { assert.fail('offline campaign cannot begin a ranked run'); },
+    finish() { assert.fail('offline campaign cannot upload a score'); } },
     wx: { navigateTo() { assert.fail('binding is unavailable while offline'); } } });
   page.context = {};
   page.offline = true;
   page.loadStartup = () => assert.fail('the disabled binding option must not trigger a network retry');
-  const checkBinding = () => {
-    assert.equal(page.data.secondaryLabel, '绑定微信');
-    assert.equal(page.data.secondaryAction, 'bind-disabled');
-    assert.equal(page.data.secondaryDisabled, true);
-    page.pressSecondary();
-  };
   page.showHome(0);
-  checkBinding();
+  assert.equal(page.data.action, '战役模式');
+  assert.equal(page.data.secondaryLabel, '挑战模式');
+  assert.equal(page.data.secondaryAction, 'bind-disabled');
+  assert.equal(page.data.secondaryDisabled, true);
+  page.pressSecondary();
+  await page.startSprint(0);
+  assert.equal(page.phase, 'ready');
+  assert.notEqual(page.mode, 'sprint');
   page.playPress(0);
+  assert.equal(page.mode, 'campaign');
   assert.equal(page.phase, 'cue');
-  page.showSprintResult(1000, 'defeat');
-  checkBinding();
-  page.playPress(2000);
-  assert.equal(page.phase, 'cue');
+  assert.equal(page.lives, 4);
+  assert.equal(page.scoring.points, 0);
+  page.onUnload();
 });
 
 test('rapid start presses play locally without waiting for a pending grant, used only by the next run', async () => {
@@ -505,8 +532,11 @@ test('rapid start presses play locally without waiting for a pending grant, used
   };
   const scores = createScoreSession(client);
   const page = await loadGame({ client, scores });
+  page.context = {};
+  page.showHome(0);
   const grant = scores.preload();
   await Promise.resolve();
+  page.data.homeIndex = 1;
   page.playPress(0);
   assert.equal(page.phase, 'cue', 'pressing start enters the first round synchronously');
   assert.equal(page.cloudMessage, '本局仅保存本地');
@@ -529,7 +559,7 @@ test('double-click opens help, help requires a long hold to return home, and hom
   let exits = 0;
   let prevented = 0;
   const timers = exitTimers();
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null },
+  const page = await loadGame({ client: challengeClient(), scores: { reset() {}, active: () => null },
     wx: { exitMiniProgram() { exits++; } }, clock: timers.clock, timers });
   await page.startSprint(0);
   page.context = {};
@@ -557,7 +587,7 @@ test('double-click opens help, help requires a long hold to return home, and hom
 });
 
 test('single-click continuing from help preserves the game and pauses its countdown', async () => {
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null } });
+  const page = await loadGame({ client: challengeClient(), scores: { reset() {}, active: () => null } });
   await page.startSprint(0);
   page.phase = 'playing';
   page.phaseAt = 10;
@@ -574,9 +604,11 @@ test('single-click continuing from help preserves the game and pauses its countd
 });
 
 test('help can resume the same two-choice result without settling or recording it again', async () => {
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null,
+  let current = challengeSession();
+  const page = await loadGame({ client: { session: () => current }, scores: { reset() {}, active: () => null,
     finish() { assert.fail('help must not resettle a completed run'); } } });
   await page.startSprint(0);
+  current = null;
   page.showSprintResult(1000, 'defeat');
   const record = page.sprintRecord, title = page.data.title;
   page.data.homeIndex = 1;
@@ -621,7 +653,7 @@ function exitTimers() {
 
 async function helpGesturePage(t) {
   const timers = exitTimers(), calls = { taps: 0, timeouts: 0, exits: 0 };
-  const page = await loadGame({ client: { session: () => null, storedSession: () => null },
+  const page = await loadGame({ client: challengeClient(),
     scores: { reset() {}, active: () => null }, clock: timers.clock, timers,
     wx: { exitMiniProgram(callbacks) { calls.exits++; callbacks.success?.(); callbacks.complete?.(); } } });
   await page.startSprint(timers.clock());
@@ -1010,7 +1042,7 @@ test('an expired or canceled intent cannot reenter an outstanding native request
 });
 
 test('starting another flow or unloading cancels the queued exit retry and ignores late callbacks', async t => {
-  for (const action of ['startSprint', 'enterCampaignStage', 'openAccount', 'showHelp', 'onUnload']) {
+  for (const action of ['startCampaign', 'enterCampaignStage', 'openAccount', 'showHelp', 'onUnload']) {
     await t.test(action, async () => {
       const { page, timers, requests } = await exitPage();
       page.exitGame();
@@ -1070,7 +1102,7 @@ test('returning after a different identity clears active score context and retur
 });
 
 test('one run keeps its shuffled route and starting again creates a fresh route seed', async () => {
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null } });
+  const page = await loadGame({ client: challengeClient(), scores: { reset() {}, active: () => null } });
   await page.startSprint(0);
   const firstSeed = page.sprintSeed;
   assert.ok(Number.isInteger(firstSeed));
@@ -1088,7 +1120,7 @@ test('one run keeps its shuffled route and starting again creates a fresh route 
 });
 
 test('coaching identifies the missed game from this run rather than the default shuffled route', async () => {
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null } });
+  const page = await loadGame({ client: challengeClient(), scores: { reset() {}, active: () => null } });
   await page.startSprint(0);
   page.sprintSeed = 20261208;
   page.enterSprintBlock(1, 1000);
@@ -1122,13 +1154,13 @@ async function rankedGame({ failResults = 0, revoked = false, resultGate = null 
   client.acceptSession({ origin, accessToken: 'full-run-token', expiresAt: '2035-01-01T00:00:00Z',
     deviceBound: true, agentDeviceId: 'cid_full-run', user: { id: 'full-run-user', phoneVerified: true } });
   assert.equal(await scores.preload(), true);
-  page.playPress(0);
-  function round(hit = true, { boss = page.roundIndex === 11, mastery = true, legacyPerfect = false } = {}) {
+  await page.startSprint(0);
+  function round(hit = true, { boss = page.roundIndex === 11, perfect = true, sprintMastery = false } = {}) {
     time += 2000;
     page.phase = 'playing'; page.phaseAt = time - 500; page.duration = 1000;
     page.isBoss = boss; page.roundState = { tier: 0 };
     page.game = { id: 'test-' + page.scoring.attempted, title: '计分测试', winLine: '通过',
-      mastery: () => mastery, perfect: () => legacyPerfect };
+      mastery: () => sprintMastery, perfect: () => perfect };
     page.finishRound(hit, time);
     const hud = page.data.right;
     time += page.resultDuration + 1; page.update(time);
@@ -1171,7 +1203,7 @@ test('a revoked upload restores the two-option result menu after the server clea
   assert.equal(game.page.data.accountAvailable, true);
 });
 
-test('binding after a local result never uploads the finished local score and only ranks the next fresh run', async () => {
+test('binding during a local campaign preserves it and only ranks the next fresh challenge', async () => {
   const entries = new Map(), requests = [];
   const storage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value),
     removeItem: key => entries.delete(key) };
@@ -1202,19 +1234,28 @@ test('binding after a local result never uploads the finished local score and on
   assert.deepEqual(unboundStartupReads, ['/api/v1/leaderboard']);
   page.playPress(0);
   page.scoring.points = 2;
-  page.sprintSplits = [1, 2];
-  page.showSprintResult(1000, 'defeat');
-  assert.equal(page.data.showBinding, true);
-  assert.deepEqual(requests, unboundStartupReads, 'starting and finishing the local run causes no server write');
+  assert.equal(page.mode, 'campaign');
+  const localScoring = page.scoring;
+  assert.equal(page.phase, 'cue');
+  assert.deepEqual(requests, unboundStartupReads, 'starting the local campaign causes no server write');
   page.onHide();
   client.acceptSession({ origin, accessToken: 'new-token', deviceBound: true, agentDeviceId,
     expiresAt: '2035-01-01T00:00:00Z', user });
   page.onShow();
   await flushScore();
-  assert.equal(page.phase, 'ready');
-  assert.equal(page.data.showBinding, false);
+  assert.equal(page.mode, 'campaign');
+  assert.equal(page.phase, 'cue');
+  assert.equal(page.scoring, localScoring);
+  assert.equal(page.scoring.points, 2);
   assert.equal(scores.active(), null);
+  assert.equal(requests.filter(path => path === runRoute).length, 0);
+  await page.returnToStart();
+  await flushScore();
+  assert.equal(page.phase, 'ready');
+  assert.equal(page.data.secondaryAction, 'challenge');
+  assert.equal(page.data.showBinding, false);
   assert.equal(requests.filter(path => path === runRoute).length, 1);
+  page.data.homeIndex = 1;
   page.playPress(2000);
   assert.equal(scores.active().runId, 'first-bound-run');
   assert.equal(page.cloudMessage, '本局计入排行榜');
@@ -1251,12 +1292,12 @@ test('all 12/24/36-round milestones stay in the same cloud run and only the fina
   page.onUnload(); assert.equal(resultRequests(game).length, 1);
 });
 
-test('mastery on the HUD is the uploaded perfect count even when the legacy perfect detector disagrees', async () => {
+test('challenge precision on the HUD and in the uploaded result uses the campaign detector', async () => {
   const game = await rankedGame();
-  const firstHud = game.round(true, { boss: false, mastery: true, legacyPerfect: false });
+  const firstHud = game.round(true, { boss: false, perfect: true, sprintMastery: false });
   assert.equal(game.page.scoring.perfects, 1); assert.equal(game.page.scoring.points, 1); assert.match(firstHud, /^1 分/);
   assert.equal(game.page.data.title, '精准 +1 分');
-  game.round(true, { boss: false, mastery: false, legacyPerfect: true });
+  game.round(true, { boss: false, perfect: false, sprintMastery: true });
   assert.equal(game.page.scoring.perfects, 1); assert.equal(game.page.scoring.points, 2);
   assert.equal(game.page.data.title, '+1 分');
   game.round(false, { boss: true }); await flushScore();
@@ -1302,7 +1343,7 @@ test('normal exit queues an exact whole-run retry on upload failure without crea
   const local = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null,
     beginPrepared() { assert.fail('an offline run must not create cloud history'); },
     finish() { assert.fail('an offline run must not upload'); } } });
-  await local.startSprint(0); local.scoring = { ...game.page.scoring }; local.onUnload();
+  await local.startCampaign(0); local.scoring = { ...game.page.scoring }; local.onUnload();
 });
 
 test('a new run starts from zero with a fresh ID rather than accumulating the preceding run', async () => {
@@ -1375,7 +1416,7 @@ test('passing a real 11-microgame block shows one point per microgame and three 
   game.page.setData = function(value) { if (value.title) titles.push(value.title); setData.call(this, value); };
   for (let index = 0; index < 11; index++) game.round();
   assert.equal(game.page.scoring.points, 11); assert.equal(game.page.scoring.bossCleared, 0);
-  const hud = game.round(true, { boss: true, mastery: true, legacyPerfect: true });
+  const hud = game.round(true, { boss: true, perfect: true });
   assert.match(hud, /^14 分/); assert.ok(titles.includes('+3 分')); assert.ok(!titles.some(title => title.includes('×')));
   assert.equal(game.page.scoring.points, 14); assert.equal(game.page.scoring.cleared, 12); assert.equal(game.page.scoring.bossCleared, 1);
   assert.equal(game.page.scoring.perfects, 11);
@@ -1384,19 +1425,81 @@ test('passing a real 11-microgame block shows one point per microgame and three 
   assert.equal(body.score, 14); assert.equal(body.cleared, 12); assert.equal(body.bossCleared, 1); assert.equal(body.attempted, 13);
 });
 
+test('starting, clearing and leaving the campaign boss games in challenge mode leaves the collection alone', async t => {
+  const bosses = [
+    { id: 'endless-descent', field: 'floor', target: 6 },
+    { id: 'endless-flight', field: 'campaignWaves', target: 3 },
+  ];
+  for (const [index, { id, field, target }] of bosses.entries()) await t.test(id, async () => {
+    const page = await loadGame({ client: challengeClient(), scores: { reset() {}, active: () => null } });
+    const collectionWrites = [];
+    page.minigames.recordLocal = async (...args) => { collectionWrites.push(args); };
+    page.prepareRound = page.prepareLive;
+    await page.startSprint(0);
+    page.enterSprintBlock(index, 1000);
+    page.roundIndex = 11;
+    page.prepareRound(1000);
+    assert.equal(page.game.id, id);
+    assert.equal(page.isBoss, true);
+    page.update(page.phaseAt + page.cueDuration + 1);
+    assert.equal(page.phase, 'playing');
+    assert.ok(!page.minigameAttempt);
+    page.roundState[field] = target;
+    page.update(page.phaseAt + 30);
+    assert.equal(page.phase, 'result');
+    assert.equal(page.hit, true);
+    assert.equal(page.scoring.bossCleared, 1);
+    page.onUnload();
+    assert.deepEqual(collectionWrites, []);
+    assert.ok(!page.pendingCollectionReward);
+  });
+});
+
 test('new local records retain older routes and weighted storage without comparing different openings', async () => {
   const oldBest = 'leqi-score-best-v2', oldSprint = 'leqi-sprint-02-endless-best';
   const oldRouteKey = 'leqi-sprint-02-endless-best-cleared-boss-v1';
+  const previousRouteKey = 'leqi-sprint-03-endless-best-cleared-boss-v1:mechanism-player';
   const oldRoute = JSON.stringify({ points: 14, splits: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14] });
   const weighted = JSON.stringify({ points: 7035, splits: [100, 230, 7035] });
-  const entries = new Map([[oldBest, '9999'], [oldSprint, weighted], [oldRouteKey, oldRoute]]);
+  const entries = new Map([[oldBest, '9999'], [oldSprint, weighted], [oldRouteKey, oldRoute], [previousRouteKey, oldRoute]]);
   const localStorage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value) };
-  const page = await loadGame({ client: { session: () => null }, scores: { reset() {}, active: () => null }, localStorage });
+  const page = await loadGame({ client: challengeClient(), scores: { reset() {}, active: () => null }, localStorage });
   assert.equal(page.sprintRecord.points, 0);
   await page.startSprint(0);
   page.scoring = { points: 2, attempted: 2, cleared: 2, bossCleared: 0, combo: 2, maxCombo: 2, perfects: 0 };
   page.sprintSplits = [1, 2]; page.showSprintResult(1000, 'defeat');
-  assert.equal(JSON.parse(entries.get('leqi-sprint-03-endless-best-cleared-boss-v1')).points, 2);
+  assert.equal(JSON.parse(entries.get('leqi-sprint-04-endless-best-cleared-boss-v1:mechanism-player')).points, 2);
   assert.equal(entries.get(oldSprint), weighted); assert.equal(entries.get(oldBest), '9999');
   assert.equal(entries.get(oldRouteKey), oldRoute);
+  assert.equal(entries.get(previousRouteKey), oldRoute);
+});
+
+test('ranked play keeps the full deadline on a stalled display, including when input arrives first', async () => {
+  for (const inputFirst of [false,true]) {
+    let time=100, frame;
+    const page=await loadGame({
+      client:challengeClient(), scores:{reset(){},active:()=>null},
+      clock:()=>time, requestFrame(callback) { frame=callback; return 0; },
+    });
+    page.prepareRound=page.prepareLive;
+    page.queueFrame=page.animate;
+    await page.startSprint(time);
+    assert.equal(page.mode,'sprint');
+    assert.equal(page.game.id,'moon');
+    time+=page.cueDuration;
+    frame();
+    const start=page.phaseAt;
+    time=start+page.duration*page.roundState.center;
+    frame();
+    assert.equal(page.phase,'playing');
+    assert.equal(page.phaseAt,start,'a slow frame does not move the ranked clock');
+    time=start+page.duration+5000;
+    if (inputFirst) page.playPress(time);
+    else frame();
+    assert.equal(page.phase,'result');
+    assert.equal(page.hit,false);
+    assert.equal(page.finalProgress,1);
+    assert.equal(page.scoring.points,0);
+    assert.equal(page.scoring.attempted,1);
+  }
 });

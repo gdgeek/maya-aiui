@@ -14,25 +14,14 @@ function requireValid(condition, message) {
 }
 
 function validateSources(data) {
-  const { schemaVersion, practice, sprint, campaign } = data.catalog || {};
+  const { schemaVersion, campaign } = data.catalog || {};
   requireValid(schemaVersion === 1, 'catalog.json: schemaVersion 必须为 1');
-  requireValid(Array.isArray(sprint?.opening) && sprint.opening.length === 11,
-    'catalog.json: 冲分开场需要 11 个小关');
-  for (const entry of sprint.opening) {
-    requireValid(typeof entry?.id === 'string' && Number.isInteger(entry.duration) && entry.duration > 0,
-      'catalog.json: 开场条目必须包含关卡 ID 和正整数时长');
-  }
-  requireValid(new Set(sprint.opening.map(game => game.id)).size === 11, 'catalog.json: 开场 ID 重复');
-  const disabled = sprint.disabled ?? [];
-  requireValid(Array.isArray(disabled) && disabled.every(id => typeof id === 'string') &&
-    new Set(disabled).size === disabled.length, 'catalog.json: disabled 必须是无重复的 ID 数组');
 
   const configured = new Set();
   const ids = new Set();
-  const ordinaryIds = new Set();
   const chapterGameIds = new Set();
   for (const [file, chapters] of Object.entries(data)) {
-    if (file === 'catalog') continue;
+    if (file === 'catalog' || file === 'week-two') continue;
     requireValid(chapters && typeof chapters === 'object' && !Array.isArray(chapters), `${file}.json: 缺少章节对象`);
     for (const [name, chapter] of Object.entries(chapters)) {
       const label = `${file}.json · ${name}`;
@@ -41,7 +30,7 @@ function validateSources(data) {
       requireValid(Array.isArray(chapter?.games) && Array.isArray(chapter.sprintOnly ?? []) && chapter.boss,
         `${label}: 需要 games、boss，sprintOnly 可以省略`);
       requireValid(chapter.games.length === (name === 'intro' ? 12 : 24),
-        `${label}: 战役存档 V1 要求入门 12 关、其他章 24 关。可用 sprintOnly 单独扩展冲分。`);
+        `${label}: 战役存档 V1 要求入门 12 关、其他章 24 关。`);
       const ordinary = [...chapter.games, ...(chapter.sprintOnly ?? [])];
       for (const entry of [...ordinary, chapter.boss]) {
         requireValid(typeof entry?.id === 'string' && /^[a-z][a-z0-9-]*$/.test(entry.id),
@@ -51,25 +40,52 @@ function validateSources(data) {
           `${label} · ${entry.id}: 缺少标题或结算文案`);
         ids.add(entry.id);
       }
-      ordinary.forEach(entry => ordinaryIds.add(entry.id));
       chapter.games.forEach(entry => chapterGameIds.add(entry.id));
-      const lesson = practice?.[name];
-      const validTypes = list => Array.isArray(list) && list.length === 3 &&
-        list.every(type => typeof type === 'string' && type.trim());
-      requireValid(validTypes(lesson?.types) && (lesson.expert === undefined || validTypes(lesson.expert)),
-        `catalog.json · ${name}: Boss 预习需要三个玩法名称`);
     }
   }
-  requireValid(disabled.every(id => ordinaryIds.has(id)), 'catalog.json: 停用项须指向已有普通关');
-  requireValid(Array.isArray(campaign) && campaign.length >= 1 && campaign.length <= 24
+  requireValid(Array.isArray(campaign) && campaign.length === 20
     && new Set(campaign.map(stage => stage?.id)).size === campaign.length,
-    'catalog.json: 战役需要 1 至 24 个不同的关卡');
+    'catalog.json: 第一周需要 20 个不同的关卡');
   for (const stage of campaign) {
-    requireValid(chapterGameIds.has(stage?.id) && [0, 1, 2].includes(stage.tier)
+    const finale = stage?.id === 'endless-descent';
+    const art = stage?.presentation;
+    requireValid(Array.isArray(art?.guide?.steps) && art.guide.steps.length > 0 &&
+      [art.action, art.prompt, art.tip, art.guide.goal, art.guide.result, ...art.guide.steps]
+        .every(line => typeof line === 'string' && line.trim()),
+      `catalog.json · ${stage?.id} 缺少战役图示说明`);
+    requireValid((chapterGameIds.has(stage?.id) || (finale && stage === campaign.at(-1))) && [0, 1, 2].includes(stage.tier)
       && Number.isSafeInteger(stage.duration) && stage.duration > 0
       && (stage.instruction === undefined || (typeof stage.instruction === 'string' && stage.instruction.trim()))
       && (stage.openingLesson === undefined || (stage.id === 'lamp-blanket' && stage.openingLesson === 'two-tap')),
-    `catalog.json · 战役关卡 ${stage?.id} 必须引用已有普通关并提供有效难度和时长`);
+    `catalog.json · 战役关卡 ${stage?.id} 必须引用已有普通关（末关可为无限下落）并提供有效难度和时长`);
+  }
+  requireValid(campaign.at(-1)?.id === 'endless-descent' && campaign.at(-1).duration === 1000,
+    'catalog.json: 第一周末关须为无限下落，使用 1000 毫秒的时钟单位');
+  const weekly = data['week-two'];
+  requireValid(weekly?.schemaVersion === 1 && weekly.id === 'week-02' &&
+    weekly.status === 'campaign' && weekly.finale?.id === 'endless-flight' &&
+    weekly.finale.tier === 0 && weekly.finale.duration === 1000 &&
+    ['title', 'theme'].every(key => typeof weekly[key] === 'string' && weekly[key].trim()),
+    'week-two.json: 第二周需提供主题及使用 1000 毫秒时钟的飞行末关');
+  requireValid(Array.isArray(weekly.games) && weekly.games.length === 19,
+    'week-two.json: 第二周恰好需要 19 个小官卡');
+  const weeklyTypes = new Set();
+  for (const game of weekly.games) {
+    requireValid(typeof game?.id === 'string' && /^w2-[a-z0-9-]+$/.test(game.id) && !ids.has(game.id),
+      `week-two.json: 无效或重复的关卡 ID ${game?.id}`);
+    requireValid(typeof game.type === 'string' && game.type.trim() && !weeklyTypes.has(game.type),
+      `week-two.json · ${game.id}: 19 关必须使用 19 个独立玩法`);
+    requireValid(['title', 'action', 'prompt', 'tip', 'mechanic', 'winLine', 'loseLine'].every(key =>
+      typeof game[key] === 'string' && game[key].trim()) &&
+      Number.isInteger(game.duration) && game.duration >= 5000 && game.duration <= 8000 &&
+      game.params && typeof game.params === 'object' && !Array.isArray(game.params),
+      `week-two.json · ${game.id}: 缺少文案、参数或 5 至 8 秒的时长`);
+    ids.add(game.id);
+    weeklyTypes.add(game.type);
+    const guide = game.guide;
+    requireValid(Array.isArray(guide?.steps) && guide.steps.length > 0 &&
+      [guide.goal, ...guide.steps, guide.result].every(line => typeof line === 'string' && line.trim()),
+      `week-two.json · ${game.id}: 需要目标、逐次点击说明和通关结果`);
   }
   return configured;
 }
@@ -84,12 +100,13 @@ async function checkRuntime(moduleText, configured) {
     });
     await writeFile(path.join(sandbox, path.basename(destination)), moduleText);
     const load = name => import(pathToFileURL(path.join(sandbox, name)).href);
-    const { chapters, campaignStages } = await load('catalog.js');
-    const { sprintPool } = await load('sprint.js');
-    const { sprintPracticeGames } = await load('sprint-lessons.js');
-    const { getSprintBlock, sprintBlockProgress } = await load('sprint-course.js');
+    const { chapters, campaignStages: baseStages } = await load('catalog.js');
+    const { campaignStages } = await load('campaign-route.js');
+    const { weekTwo, weekTwoGames } = await load('night-market.js');
+    const { sprintTiers, sprintBlockSize } = await load('sprint.js');
+    const { getSprintBlock, sprintDeck } = await load('sprint-course.js');
     requireValid(chapters.length === configured.size && chapters.every(chapter => configured.has(chapter.id)),
-      'JSON 章节须与冲分目录一致');
+      'JSON 章节须与历史关卡目录一致');
     for (const chapter of chapters) {
       const games = [...chapter.games, ...(chapter.sprintOnly ?? []), chapter.boss];
       for (const game of games) {
@@ -102,22 +119,44 @@ async function checkRuntime(moduleText, configured) {
           }
         }
       }
-      for (const tier of [0, 1, 2]) sprintPracticeGames(chapter, tier, new Set(), () => 0.37);
     }
-    const deckSize = chapters.flatMap(sprintPool).length;
-    const sampleBlocks = 4 + Math.ceil(deckSize * 3 / 8);
+    const deckSize = sprintDeck.length;
+    const bossCount = sprintTiers[0].bosses.length;
+    requireValid(sprintTiers.every(({ ordinary, bosses }) => ordinary.length === deckSize && bosses.length === bossCount
+      && ordinary.every((stage, index) => stage.game.id === sprintDeck[index].game.id)
+      && bosses.every((stage, index) => stage.game.id === sprintTiers[0].bosses[index].game.id))
+      && deckSize >= 3 * sprintBlockSize && bossCount > 0, '冲分各档须使用同一套战役关卡');
+    const shared = new Set(campaignStages);
+    const sampleBlocks = Math.ceil(deckSize * sprintTiers.length / sprintBlockSize);
     for (const seed of [0, 1, 42, 20261209, 0xffffffff]) {
+      const drawn = new Set();
       for (let index = 0; index < sampleBlocks; index++) {
         const block = getSprintBlock(index, seed);
-        requireValid(block.rounds.length === 12 && new Set(block.rounds.map(game => game.id)).size === 12,
-          `冲分第 ${index + 1} 大关的 11 个小关及 Boss 必须互不重复（种子 ${seed}）`);
+        requireValid(block.stages.every(stage => shared.has(stage)) && block.rounds.length === 12
+          && new Set(block.rounds.map(game => game.id)).size === 12 && block.boss.campaignMotor,
+          `冲分第 ${index + 1} 组须复用 11 个不同的战役小关及 1 个关底（种子 ${seed}）`);
+        block.stages.forEach(stage => drawn.add(stage));
+      }
+      requireValid(drawn.size === shared.size, `冲分须覆盖全部战役关卡（种子 ${seed}）`);
+    }
+    requireValid(weekTwoGames.length === 19 && baseStages.length === 40 &&
+      baseStages.at(-1).game.id === weekTwo.finale.id && baseStages.at(-1).game.endless &&
+      baseStages.at(-1).duration === 1000,
+      '第二周须包含 19 个独立小官卡和第 40 关无尽飞行');
+    for (const game of weekTwoGames) {
+      requireValid(['create', 'step', 'tap', 'timeout', 'draw'].every(key => typeof game[key] === 'function'),
+        `第二周 · ${game.id}: 缺少可运行的玩法方法`);
+      for (const sample of [0, 0.37, 0.999999]) {
+        const state = game.create(() => sample, { duration: game.duration, tier: 0 });
+        requireValid(state && typeof state === 'object' && game.prompt,
+          `第二周 · ${game.id}: 初始状态或提示无效`);
       }
     }
-    requireValid(sprintBlockProgress(sampleBlocks).maxSpeed, '冲分路线无法进入最高难度');
     return {
       campaign: campaignStages.length,
       sprint: deckSize,
-      bosses: chapters.length,
+      bosses: bossCount,
+      weekTwo: weekTwoGames.length,
     };
   } finally {
     await rm(sandbox, { recursive: true, force: true });
@@ -155,7 +194,7 @@ try {
       await rm(staging, { recursive: true, force: true });
     }
   }
-  console.log(`关卡配置校验通过：战役 ${counts.campaign} 关，冲分题库 ${counts.sprint} 关，${counts.bosses} 个 Boss。`);
+  console.log(`关卡配置校验通过：战役 ${counts.campaign} 关，冲分题库 ${counts.sprint} 关，${counts.bosses} 个 Boss；第二周 ${counts.weekTwo} 个小官卡和无尽飞行。`);
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

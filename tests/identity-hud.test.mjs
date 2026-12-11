@@ -13,11 +13,12 @@ async function loadIdentityGame({ height = 200, width = 448, verify = true, nick
   const storage = { getItem: key => entries.get(key), setItem: (key, value) => entries.set(key, value),
     removeItem: key => entries.delete(key) };
   const origin = 'https://identity.example.test', agentDeviceId = 'cid_identity-hud-device';
-  const server = { nickname, bound: true };
+  const server = { nickname, bound: true, campaignRecord: null };
   const client = createGameClient({ origin, storage, clock: () => Date.parse('2026-12-08'),
     fetcher: async (url, options) => {
       const path = new URL(url).pathname;
-      requests.push({ path, method: options.method });
+      const body = options.body ? JSON.parse(options.body) : undefined;
+      requests.push({ path, method: options.method, ...(body ? { body } : {}) });
       if (!server.bound) return { ok: false, status: 401,
         json: async () => ({ error: { code: 'LOGIN_REQUIRED', message: '该设备已解绑' } }) };
       let data;
@@ -25,6 +26,10 @@ async function loadIdentityGame({ height = 200, width = 448, verify = true, nick
         user: { id: 'identity-player', phoneVerified: true, nickname: server.nickname } };
       else if (path.endsWith('/leaderboard')) data = { period: 'week', me: null };
       else if (path.endsWith('/bindings/device') && options.method === 'DELETE') data = { ok: true };
+      else if (path.endsWith('/campaign-record')) {
+        if (options.method === 'PUT') server.campaignRecord = { ...body, updatedAt: '2026-12-10T00:00:00.000Z' };
+        data = options.method === 'PUT' ? server.campaignRecord : { record: server.campaignRecord };
+      }
       else if (path.endsWith('/runs')) data = { runId: 'identity-run' };
       else if (path.endsWith('/result')) data = { runId: 'identity-run', score: 1, rank: null };
       else assert.fail(`unexpected identity HUD request: ${path}`);
@@ -76,7 +81,7 @@ function showCompletedResult(page) {
 test('the verified nickname remains separate from progress, lives and score through a real sprint, help and result', async () => {
   const { page } = await loadIdentityGame();
   assert.equal(page.data.playerNickname, '眼镜玩家');
-  assert.equal(page.data.left, '小关 +1 · Boss +3', 'the home status does not duplicate the identity header');
+  assert.equal(page.data.left, '三轮战役 · 每 20 关保存', 'the home status explains section saves without duplicating the identity header');
   assert.equal(page.data.showScreenFrame, true);
   await page.startSprint(0);
   assert.equal(page.phase, 'cue');
@@ -104,6 +109,38 @@ test('the verified nickname remains separate from progress, lives and score thro
   assert.match(page.data.title, /^1 分/);
   assert.equal(page.data.hearts.length, 3);
   assert.equal(page.data.showScreenFrame, true);
+  page.onUnload();
+});
+
+test('sprint paints three life slots during play and a hollow heart after a missed round', async () => {
+  const { page } = await loadIdentityGame({ width: 318, height: 150 });
+  await page.startSprint(0);
+  const width = page.data.stageCanvasWidth;
+  const pixels = [];
+  const ctx = new Proxy({}, { get: (target, key) => target[key] ?? (
+    key === 'fillRect' ? (x, y, w, h) => {
+      if (w === 1 && h === 1 && x >= width - 39 && x < width - 8 && y >= 3 && y <= 10) {
+        pixels.push({ x, color: target.fillStyle });
+      }
+    } : key === 'measureText' ? value => ({ width: String(value).length * 7 }) : () => {}
+  ) });
+  const heartColors = () => [0, 1, 2].map(slot => {
+    const left = width - 39 + slot * 11;
+    return [...new Set(pixels.filter(({ x }) => x >= left && x < left + 9).map(({ color }) => color))];
+  });
+  page.paintGame(ctx, 0);
+  assert.deepEqual(heartColors(), [['#ffffff'], ['#ffffff'], ['#ffffff']]);
+
+  pixels.length = 0;
+  page.beginPlay(1000);
+  page.paintGame(ctx, 1010);
+  assert.deepEqual(heartColors(), [['#ffffff'], ['#ffffff'], ['#ffffff']]);
+
+  pixels.length = 0;
+  page.finishRound(false, 1100);
+  assert.equal(page.lives, 2);
+  page.paintGame(ctx, 1120);
+  assert.deepEqual(heartColors(), [['#ffffff'], ['#ffffff'], ['#8c8c8c']]);
   page.onUnload();
 });
 
@@ -182,20 +219,23 @@ test('a cached nickname is not displayed before its bearer has been verified', a
   page.paint(0);
   assert.equal(page.data.playerNickname, '');
   await page.startSprint(0);
+  assert.equal(page.phase, 'ready', 'cached identity cannot open challenge mode');
+  page.startCampaign(0);
+  assert.equal(page.mode, 'campaign');
   assert.equal(page.data.playerNickname, '');
-  assert.equal(page.sprintUserId, null);
   assert.deepEqual(requests, [], 'a cached display name cannot start authenticated requests');
   page.onUnload();
 });
 
-test('the offline HUD hides identity and keeps the visible WeChat binding action disabled', async () => {
+test('the offline HUD hides identity and blocks challenges while campaign history stays separate from ranked scores', async () => {
   const { page, requests } = await loadIdentityGame();
   page.offline = true;
   page.showHome(0);
   const before = requests.length;
   const assertBindingDisabled = () => {
     assert.equal(page.data.playerNickname, '');
-    assert.equal(page.data.secondaryLabel, '绑定微信');
+    assert.equal(page.data.action, '战役模式');
+    assert.equal(page.data.secondaryLabel, '挑战模式');
     assert.equal(page.data.secondaryAction, 'bind-disabled');
     assert.equal(page.data.secondaryDisabled, true);
     assert.equal(page.data.accountAvailable, false);
@@ -204,11 +244,19 @@ test('the offline HUD hides identity and keeps the visible WeChat binding action
   };
   assertBindingDisabled();
   await page.startSprint(0);
-  assert.equal(page.phase, 'cue');
-  showCompletedResult(page);
-  assert.equal(page.phase, 'sprintResult');
-  assertBindingDisabled();
+  assert.equal(page.phase, 'ready', 'offline identity cannot enter challenge mode');
+  page.startCampaign(0);
+  assert.equal(page.mode, 'campaign');
+  assert.equal(page.phase, 'story');
+  assert.equal(page.lives, 4);
+  assert.equal(page.scoring.points, 0);
+  assert.equal(page.data.playerNickname, '');
   page.onUnload();
+  await flush();
+  assert.deepEqual(requests.slice(before), [{
+    path: '/api/v1/games/leqi-manufacturing/campaign-record', method: 'PUT',
+    body: { maxStageReached: 1, maxCleared: 0 },
+  }], 'the campaign synchronizes only its historical maximum and creates no ranked run or score upload');
 });
 
 function pixels(style, field) {

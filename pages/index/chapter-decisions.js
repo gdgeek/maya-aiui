@@ -27,6 +27,10 @@ function slot(progress, open, duration, count) {
   return Math.min(count - 1, Math.floor((progress - open) / duration * count));
 }
 
+// A memory cue changes on the same frame as its editable object.
+export const readingLamp=(p,s)=>Math.min(s.size-1,Math.floor(p*s.size/s.reveal));
+export const memorySlot=(p,s)=>slot(p,s.open,1-s.open,s.size);
+
 function badge(ctx, value, x, y, active = false) {
   box(ctx, x - 18, y - 17, 36, 34, active ? bright : middle, active ? 3 : 1);
   drawMark(ctx, value, x, y);
@@ -109,7 +113,16 @@ function seal(meta, [inverse = false, reveal = 0.21, decisive = false]) {
       }
       compareSign(ctx, 196, 43, state.inverse);
     },
-    tap(progress, state) { return progress >= state.reveal && state.truth ? 'win' : 'lose'; },
+    tap(progress, state, receipt) {
+      // Only the campaign gate teaches restraint. Never queue an admission
+      // or inspect either stamp while the cards are still face down.
+      if (state.gateLesson && progress < state.reveal && state.gateWaitAt == null) {
+        state.gateWaitAt = progress;
+        if (receipt) receipt.ignored = true;
+        return null;
+      }
+      return progress >= state.reveal && state.truth ? 'win' : 'lose';
+    },
     timeout(state) { return !state.truth; },
   };
 }
@@ -157,8 +170,19 @@ function shadow(meta, [count = 3, inverse = false]) {
         else if (index === active) pointer(ctx, x, 70);
       }
     },
-    tap(progress, state) {
-      if (slot(progress, 0.08, 0.92, state.count) !== state.targets[state.completed]) return 'lose';
+    tap(progress, state, receipt) {
+      const i=slot(progress,0.08,0.92,state.count);
+      if(state.campaignPrecision) {
+        // One premature press can be recovered while the shadow is still
+        // ahead. Never queue the press or rescue a missed last frame.
+        if(i<state.target && state.umbrellaWaitAt==null) {
+          state.umbrellaWaitAt=progress;
+          if(receipt) receipt.ignored=true;
+          return null;
+        }
+        state.umbrellaAt=progress;
+      }
+      if (i !== state.targets[state.completed]) return 'lose';
       state.completed++;
       return state.completed === state.targets.length ? 'win' : null;
     },
@@ -295,10 +319,19 @@ function vote(meta, [inverse = false, reveal = 0.28, mustChange = false]) {
   };
 }
 
+// An observation touch is spent here. It never becomes a choice when
+// the lids or the second card open, even on the very next frame.
+function waitOnce(progress,state,receipt) {
+  if(state.memoryWaitAt!=null) return false;
+  state.memoryWaitAt=progress;
+  if(receipt) receipt.ignored=true;
+  return true;
+}
+
 function position(meta, [size = 3, reveal = 0.28, backward = false]) {
   const prompt = backward ? '记住道具，亮框倒扫到原格就点' : '记住道具，亮框扫回原格就点';
   function highlighted(progress, state) {
-    const index = slot(progress, state.open, 1 - state.open, state.size);
+    const index = memorySlot(progress,state);
     return index < 0 ? -1 : state.backward ? state.size - 1 - index : index;
   }
   return {
@@ -328,7 +361,8 @@ function position(meta, [size = 3, reveal = 0.28, backward = false]) {
       if (state.backward || state.tier === 1) reverseSign(ctx, 298, 43);
       if (progress < state.reveal) lineHint(ctx, progress, state.reveal, 133, 71);
     },
-    tap(progress, state) {
+    tap(progress, state, receipt) {
+      if(state.campaignPrecision && progress<state.open && waitOnce(progress,state,receipt)) return null;
       if (highlighted(progress, state) !== state.targets[state.completed]) return 'lose';
       state.completed++;
       return state.completed === state.targets.length ? 'win' : null;
@@ -379,12 +413,19 @@ function stencil(meta, [size = 3, reveal = 0.30, reverse = false, twoFlips = fal
       }
     },
     tap(progress, state) {
-      const active = slot(progress, state.open, 1 - state.open, state.size);
+      const active = memorySlot(progress,state);
       if (active >= 0) state.answer[active] = !state.answer[active];
       return null;
     },
     timeout(state) { return equal(state.answer, state.expected); },
   };
+}
+
+// In the two-bell campaign the first emblem can change each beat.
+// Swapping a pair is its own inverse, so the same mapping locates a
+// remembered note and identifies the note in a visible slot.
+export function sequenceOption(s,beat,index) {
+  return s.firstBell?.[beat]===1 ? 1-index : index;
 }
 
 function sequence(meta, [length = 2, reveal = 0.31, reverse = false]) {
@@ -394,7 +435,7 @@ function sequence(meta, [length = 2, reveal = 0.31, reverse = false]) {
     const scaled = (progress - state.open) / (1 - state.open) * state.length;
     const step = Math.min(state.length - 1, Math.floor(scaled));
     const option = Math.min(state.choices - 1, Math.floor((scaled - step) * state.choices));
-    return { step, option };
+    return { step, option:sequenceOption(state,step,option) };
   }
   return {
     ...meta, type: 'iq-sequence', prompt,
@@ -480,7 +521,10 @@ function recallCheck(meta, [length = 2, reveal = 0.27, reverse = false, decisive
       if (state.reverse) reverseSign(ctx, 273, 44);
       rect(ctx, 146, 70, progress >= state.checkAt ? 77 : 30, 2, progress >= state.checkAt ? bright : middle);
     },
-    tap(progress, state) { return progress >= state.checkAt && state.truth ? 'win' : 'lose'; },
+    tap(progress, state, receipt) {
+      if(state.readBadge && progress<state.checkAt && waitOnce(progress,state,receipt)) return null;
+      return progress >= state.checkAt && state.truth ? 'win' : 'lose';
+    },
     timeout(state) { return !state.truth; },
   };
 }

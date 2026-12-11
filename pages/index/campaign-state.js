@@ -1,13 +1,15 @@
 import { getChapterOrder } from './round-order.js';
 import { freshScore, restoreScore } from './score-run.js';
-import { campaignStages, chapters as catalogChapters } from './catalog.js';
+import { chapters as catalogChapters } from './catalog.js';
 
 export const START_LIVES = 4;
 
+const legacyOffsetLimit = 19;
 const MAX_SEED = 0xffffffff;
 
-// The deployed V1 API treats mutation IDs as opaque. Reserve this prefix for
-// the fixed course so a legacy position cannot be mistaken for a cleared stage.
+// Historical V1 compatibility only; the current host starts a fresh attempt
+// without loading or writing saves. This prefix distinguishes the old fixed
+// course from the earlier seeded chapter positions.
 export const campaignMutationPrefix = 'ca19f17e31a9e001';
 
 function wholeInRange(value, min, max = Number.MAX_SAFE_INTEGER) {
@@ -45,12 +47,12 @@ export function newCampaignProgress(seed = Math.floor(Math.random() * (MAX_SEED 
 function wireChapter(seed) {
   // Every legacy save used its seeded chapter length as the wire offset limit.
   const order = getChapterOrder(catalogChapters, { seed, loop: 1 });
-  return order.findIndex(chapter => chapter.games.length >= campaignStages.length);
+  return order.findIndex(chapter => chapter.games.length >= legacyOffsetLimit);
 }
 
 export function encodeCampaignProgress(progress) {
   if (!wholeInRange(progress?.seed, 0, MAX_SEED)
-    || !wholeInRange(progress.offset, 0, campaignStages.length)
+    || !wholeInRange(progress.offset, 0, legacyOffsetLimit)
     || progress.scoring?.bossCleared !== 0 || progress.scoring.cleared !== progress.offset) return null;
   const { seed, offset, lives, score, scoring } = progress;
   return restoreCampaignProgress({ version: 1, seed, loop: 1, chapter: wireChapter(seed), offset,

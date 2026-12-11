@@ -1,3 +1,5 @@
+import { createMusicRatePlayer } from './music-rate-player.js';
+
 const tracks = {
   menu: { volume: 0.20 },
   workshop: { volume: 0.22 },
@@ -5,19 +7,41 @@ const tracks = {
   shuffle: { volume: 0.22 },
   rush: { volume: 0.22 },
   boss: { volume: 0.22 },
+  challenge: { volume: 0.21 },
   clear: { volume: 0.24, once: true },
   result: { volume: 0.18 },
 };
 const roundTracks = ['workshop', 'arcade', 'shuffle'];
 
+// Hold a loop across a group of related actions. Give the memory sequence
+// a calmer bed, then pick up speed at the mine and the market's closing rush.
+function campaignTrack(offset) {
+  if (offset < 5) return 'workshop';
+  if (offset < 10) return 'shuffle';
+  if (offset < 15) return 'arcade';
+  if (offset < 19) return 'workshop';
+  if (offset === 19) return 'arcade';
+  if (offset < 26) return 'shuffle';
+  if (offset < 32) return 'arcade';
+  return 'rush';
+}
+
 export function musicTrackForState(state) {
-  if (state.phase === 'celebrate') return 'clear';
-  if (['sprintResult', 'defeat', 'bossFailed', 'chapterClear', 'campaignClear'].includes(state.phase)) return 'result';
-  if (!['cue', 'playing', 'result'].includes(state.phase)) return 'menu';
+  const phase = state.phase === 'help' ? state.helpReturn?.phase :
+    state.phase === 'endlessExit' ? 'playing' : state.phase;
+  if (phase === 'celebrate') return 'clear';
+  if (['sprintResult', 'defeat', 'bossFailed', 'chapterClear', 'campaignClear'].includes(phase)) return 'result';
+  if (!['cue', 'playing', 'result'].includes(phase)) return 'menu';
+  if (state.mode === 'sprint') return 'challenge';
+  if (state.game?.musicTrack) return state.game.musicTrack;
   if (state.isBoss) return 'boss';
-  const sprint = state.mode === 'sprint';
-  const section = sprint ? state.sprintBlockIndex || 0 : state.run?.chapter || 0;
-  if (state.roundState?.tier >= 2 || (!sprint && state.run?.loop > 1) || (sprint && section >= 3)) return 'rush';
+  if (state.game?.id === 'endless-descent') return 'arcade';
+  if (state.mode === 'campaign' && Number.isInteger(state.checkpoint?.offset)) {
+    // A win advances the checkpoint before the outgoing animation plays.
+    return campaignTrack(Math.max(0,state.checkpoint.offset - (phase === 'result' && state.hit ? 1 : 0)) % 40);
+  }
+  const section = state.run?.chapter || 0;
+  if (state.roundState?.tier >= 2 || state.run?.loop > 1) return 'rush';
   return roundTracks[section % roundTracks.length];
 }
 
@@ -26,8 +50,12 @@ function nativePlayer() {
 }
 
 // One decoder is shared by all music. Sound remains dedicated to short game cues.
-export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) => console.warn('[music]', String(error)) } = {}) {
+export function createMusicPlayer({ createPlayer = nativePlayer, createRatePlayer = createMusicRatePlayer,
+  warn = (error) => console.warn('[music]', String(error)) } = {}) {
   let player = null;
+  let ratePlayer = false;
+  let rateUnavailable = false;
+  let rate = 1;
   let selected = null;
   let applied = null;
   let visible = false;
@@ -48,7 +76,11 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
   }
 
   function safely(action) {
-    try { return action(); }
+    try {
+      const value = action();
+      if (value && typeof value.then === 'function') Promise.resolve(value).catch(warn);
+      return value;
+    }
     catch (error) { warn(error); return undefined; }
   }
 
@@ -67,6 +99,7 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
     const playAttempt = ++attempt;
     try {
       const result = audio.play();
+      if (audio !== player || sourceGeneration !== generation) return;
       if (result && typeof result.then === 'function') {
         pending = true;
         Promise.resolve(result).then(() => {
@@ -95,12 +128,54 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
     }
   }
 
-  function apply(interaction = false) {
-    if (!visible || !selected || destroyed) return;
+  function releasePlayer() {
+    generation++;
+    attempt++;
+    detach();
+    if (player) {
+      safely(() => player.stop());
+      safely(() => player.destroy());
+    }
+    player = null;
+    applied = null;
+    ratePlayer = false;
+  }
+
+  function savedPosition() {
+    const seconds = applied === selected && safely(() => player?.currentTime);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+  }
+
+  function recoverFilePlayback(error) {
+    const position = savedPosition();
+    rateUnavailable = true;
+    warn(error);
+    releasePlayer();
+    apply(false, position);
+  }
+
+  function apply(interaction = false, position = 0) {
+    if (!visible || !selected || destroyed || (selected === applied && ended)) return;
+    if (rate === 1 && ratePlayer) {
+      position = savedPosition();
+      releasePlayer();
+    } else if (rate !== 1 && !rateUnavailable && !ratePlayer) {
+      const accelerated = safely(createRatePlayer);
+      if (accelerated) {
+        position = savedPosition();
+        releasePlayer();
+        player = accelerated;
+        ratePlayer = true;
+      } else rateUnavailable = true;
+    }
     if (!player) {
       player = safely(createPlayer) || null;
       if (!player) return;
       safely(() => { player.autoplay = false; });
+    }
+    if (ratePlayer) {
+      try { player.rate = rate; }
+      catch (error) { recoverFilePlayback(error); return; }
     }
     if (applied !== selected) {
       generation++;
@@ -115,12 +190,17 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
       ended = false;
       const sourceGeneration = generation;
       const sourceTrack = selected;
-      // Local Ogg/Opus keeps every loop offline within the AIX size budget.
-      const source = `/assets/music/${selected}.${tracks[selected].once ? 'wav' : 'ogg'}`;
+      // Local Ogg/Opus keeps every track offline within the AIX size budget.
+      const source = `/assets/music/${selected}.ogg`;
       const current = () => !destroyed && sourceGeneration === generation && applied === sourceTrack;
       listeners = {
         Canplay: () => {
           if (!current()) return;
+          if (position) {
+            const at = position;
+            position = 0;
+            safely(() => { player.currentTime = at; });
+          }
           // AIUI 0.21 can reset volume while replacing or preparing the source.
           safely(() => { player.volume = volume(applied); });
           ready = true;
@@ -128,6 +208,7 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
         },
         Error: (error) => {
           if (!current()) return;
+          if (ratePlayer) { recoverFilePlayback(error); return; }
           attempt++;
           playing = false;
           pending = false;
@@ -163,6 +244,8 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
       if (destroyed || !tracks[track]) return;
       selected = track;
       ducked = Boolean(options.ducked);
+      rate = Number.isFinite(options.rate) && options.rate > 0 ? options.rate : 1;
+      if (rate === 1) rateUnavailable = false;
       apply();
     },
     resume() {
@@ -182,20 +265,14 @@ export function createMusicPlayer({ createPlayer = nativePlayer, warn = (error) 
     unlock() {
       if (destroyed || !visible) return;
       blocked = false;
+      if (ratePlayer && pending) safely(() => player.unlock());
       apply(true);
     },
     destroy() {
       if (destroyed) return;
       destroyed = true;
       visible = false;
-      generation++;
-      attempt++;
-      detach();
-      if (player) {
-        safely(() => player.stop());
-        safely(() => player.destroy());
-      }
-      player = null;
+      releasePlayer();
       selected = null;
     },
   };

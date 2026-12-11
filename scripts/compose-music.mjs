@@ -293,6 +293,40 @@ for (let bar=0;bar<16;bar++) {
 }
 tracks.push(boss.finish());
 
+// Challenge loop: 3+3+2 accents, a short minor-key call and a lower reed answer.
+// Leave rests around the offbeats so input and countdown cues remain distinct.
+const challengePhrases = [
+  ['D3',['F4','A4','C5'],[[0,'D5',2],[3,'F5',1],[6,'A5',2],[9,'G5',1],[11,'F5',1],[14,'D5',1]]],
+  ['Bb2',['D4','F4','A4'],[[0,'C5',2],[3,'D5',1],[6,'F5',2],[10,'A5',1],[12,'G5',2]]],
+  ['G2',['Bb3','D4','F4'],[[0,'Bb4',1],[3,'D5',2],[6,'G5',1],[8,'F5',1],[11,'D5',2],[14,'Bb4',1]]],
+  ['A2',['C#4','E4','G4'],[[0,'A4',2],[3,'C#5',1],[6,'E5',2],[9,'G5',1],[12,'E5',1],[14,'C#5',1]]],
+  ['F3',['A4','C5','E5'],[[0,'F5',3],[4,'A5',1],[7,'C6',1],[10,'A5',1],[12,'G5',1]]],
+  ['C3',['E4','G4','Bb4'],[[1,'E5',1],[3,'G5',2],[6,'Bb5',1],[9,'G5',1],[12,'E5',2]]],
+  ['G2',['Bb3','D4','F4'],[[0,'D5',2],[3,'G5',1],[6,'Bb5',2],[9,'A5',1],[12,'G5',2]]],
+  ['A2',['C#4','E4','G4'],[[0,'E5',2],[3,'C#5',1],[6,'A4',1],[9,'C#5',1],[12,'G5',1],[14,'A5',1]]],
+  ['D3',['F4','A4','C5'],[[0,'D5',2],[3,'F5',1],[6,'A5',2],[9,'C6',1],[11,'A5',1],[14,'F5',1]]],
+  ['Bb2',['D4','F4','A4'],[[0,'F5',2],[3,'D5',1],[6,'C5',2],[10,'D5',1],[12,'F5',2]]],
+  ['G2',['Bb3','D4','F4'],[[0,'G5',2],[3,'F5',1],[6,'D5',2],[9,'Bb4',1],[12,'G4',2]]],
+  ['A2',['C#4','E4','G4'],[[0,'A4',2],[3,'E5',1],[6,'G5',1],[9,'E5',1],[12,'C#5',2]]],
+];
+const challenge = new Score('challenge','最后一单抢拍',174,challengePhrases.length);
+for (const [bar, [root, chord, phrase]] of challengePhrases.entries()) {
+  const beat = bar * 4;
+  const bass = pitch(root);
+  for (const [at, interval] of [[0,0],[0.75,12],[1.5,0],[2.25,7],[3,0],[3.5,12]]) {
+    challenge.note(beat + at, bass + interval, at % 1 ? 0.15 : 0.29, 'bass', 0.29);
+  }
+  for (const at of [0, 1.5, 3]) challenge.drum(beat + at, 'kick', at ? 0.57 : 0.72);
+  for (const at of [1, 2.75]) challenge.drum(beat + at, 'snare', 0.49);
+  for (const at of [0.5, 1.25, 2, 3.5]) challenge.drum(beat + at, 'hat', 0.40);
+  if (bar % 4 === 3) challenge.drum(beat + 3.5, 'tom', 0.47);
+  challenge.melody(bar, phrase, bar >= 4 && bar < 8 ? 'reed' : 'lead', 0.23);
+  for (const [index, at] of [0.5, 1.75, 3.25].entries()) {
+    challenge.note(beat + at, chord[index], 0.13, 'stab', 0.14);
+  }
+}
+tracks.push(challenge.finish());
+
 // One-shot fanfare fits the existing 1550 ms celebration, with a proper decay.
 const clear = new Score('clear','验收通过！',160,1,false);
 clear.length = Math.round(1.55*rate); clear.dry = new Float64Array(clear.length); clear.echo = new Float64Array(clear.length);
@@ -335,7 +369,7 @@ for (const track of tracks) await writeFile(new URL(`${track.id}.wav`,output),wa
 await writeFile(new URL('score.json',previews),JSON.stringify({ composer:'码鸭制造原创程序化作曲', tracks:tracks.map(t=>t.stats) },null,2)+'\n');
 
 // A short audition reel with fades between excerpts; game assets themselves loop.
-const excerpts = [['menu',8],['workshop',7],['arcade',7],['shuffle',7],['rush',6],['boss',8],['clear',1.55],['result',6]];
+const excerpts = [['menu',8],['workshop',7],['arcade',7],['shuffle',7],['rush',6],['boss',8],['challenge',8],['clear',1.55],['result',6]];
 const reel = new Int16Array(Math.round(excerpts.reduce((sum,[,seconds])=>sum+seconds+0.18,0)*rate));
 let cursor=0;
 for(const [id,seconds] of excerpts) {

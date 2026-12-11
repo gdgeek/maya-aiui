@@ -7,224 +7,379 @@ export const gameData = {
       {
         "id": "moon",
         "tier": 0,
-        "duration": 5200
+        "duration": 5200,
+        "presentation": {
+          "action": "寄出去！",
+          "prompt": "信封变白，点一下寄月牙",
+          "tip": "信封变白就点。点早了可以再点。",
+          "guide": {
+            "goal": "把飞过来的月牙装进信封",
+            "steps": [
+              "信封变白就能寄，出现黑星时点最准"
+            ],
+            "result": "月牙对准了信封，寄出成功。"
+          }
+        }
       },
       {
         "id": "lamp-blanket",
         "tier": 0,
         "duration": 6200,
-        "openingLesson": "two-tap"
+        "openingLesson": "two-tap",
+        "presentation": {
+          "action": "换被子！",
+          "prompt": "灯亮一次，点一次",
+          "tip": "灯罩变白就点。等它再亮，再点一下。",
+          "guide": {
+            "goal": "让路灯白天起床，晚上盖被睡觉",
+            "steps": [
+              "灯罩亮出太阳或月亮，点一下换被子",
+              "等灯罩再亮，再点一下"
+            ],
+            "result": "路灯按时起床，也按时睡觉。"
+          }
+        }
       },
       {
         "id": "count",
         "tier": 1,
-        "duration": 5800
+        "duration": 5800,
+        "presentation": {
+          "action": "止嗝！",
+          "prompt": "第一颗等，第二颗点",
+          "tip": "第一颗空心，先等。第二颗变白就点，黑星还在时最准。抢早一次还能补。",
+          "guide": {
+            "goal": "抓住水壶吐出的第二颗泡泡",
+            "steps": [
+              "空心泡先等，白泡冒头就点"
+            ],
+            "result": "第二颗泡泡被抓住，水壶不打嗝了。"
+          }
+        }
       },
       {
         "id": "strange-01",
         "tier": 0,
-        "duration": 5200,
-        "instruction": "印章一样就点，不同就等到结束"
+        "duration": 3600,
+        "presentation": {
+          "action": "放行！",
+          "prompt": "两个章一样就点，不同就等到底",
+          "tip": "等翻牌。同章就点，不同就等到底。",
+          "guide": {
+            "goal": "只让工牌印章相同的幽灵通过",
+            "steps": [
+              "两张工牌上的章一样，点一下放行"
+            ],
+            "result": "印章相同才放行，验牌正确。",
+            "wait": "章不同，等到结束。"
+          }
+        }
       },
       {
         "id": "strange-03",
         "tier": 0,
-        "duration": 5200
+        "duration": 5200,
+        "presentation": {
+          "title": "等两盏灯都亮",
+          "action": "出发！",
+          "prompt": "两盏车灯一起亮时点一下",
+          "tip": "眨一只眼先等，两眼都亮就点。",
+          "guide": {
+            "goal": "等两盏车灯同时亮起再出发",
+            "steps": [
+              "左右两盏车灯都亮了，点一下出发"
+            ],
+            "result": "两盏灯都亮了，可以出发。"
+          },
+          "winLine": "车灯到齐，准许下班。",
+          "loseLine": "车还没准备好。"
+        }
       },
       {
         "id": "strange-02",
         "tier": 0,
-        "duration": 5800
+        "duration": 5800,
+        "presentation": {
+          "action": "选这把！",
+          "prompt": "看伞下，有黑影才点",
+          "tip": "看白色地灯，中间有黑椭圆才点。等黑影两侧亮星最准。",
+          "guide": {
+            "goal": "找出唯一一把有影子的伞",
+            "steps": [
+              "地灯中间出现黑色椭圆，点一下"
+            ],
+            "result": "找到了带着影子的伞。"
+          }
+        }
       },
       {
         "id": "strange-12",
         "tier": 0,
         "duration": 5800,
-        "instruction": "同印选勾，不同选叉，点一下切换"
+        "presentation": {
+          "title": "核对软盘",
+          "action": "切换勾叉",
+          "prompt": "图案相同留勾，不同留叉，点一下切换",
+          "tip": "看中间的勾叉。选反了点一下切换，选对就停手。",
+          "guide": {
+            "goal": "两张软盘图案相同选勾，不同选叉",
+            "steps": [
+              "中间符号选反了，点一下切换，选对后停手"
+            ],
+            "result": "中间的勾叉和两张软盘的关系一致。",
+            "wait": "中间的勾叉已经选对了，保持不动就好。"
+          },
+          "winLine": "软盘核对完毕。",
+          "loseLine": "再看看两张软盘上的图案。"
+        }
       },
       {
         "id": "reality-01",
         "tier": 0,
-        "duration": 5400
+        "duration": 5400,
+        "presentation": {
+          "title": "接水管",
+          "action": "转一下",
+          "prompt": "转向空杯，打勾就停",
+          "tip": "点一下顺时针转一格。管心变白还差一下，黑星亮时转最准，打勾就停。",
+          "guide": {
+            "goal": "转动中间的弯管，给空杯接水",
+            "steps": [
+              "点一下，弯管顺时针转一格。空杯还没接到水就接着转"
+            ],
+            "result": "水流通过弯管，杯子接到了水。"
+          }
+        }
       },
       {
         "id": "reality-03",
         "tier": 0,
-        "duration": 6800
+        "duration": 6800,
+        "presentation": {
+          "title": "照单倒咖啡",
+          "action": "换满空",
+          "prompt": "白框亮，上下不同才点",
+          "tip": "上面是订单，下面是杯子。白框亮后，空满不同才点。换单前还能再点改回。",
+          "guide": {
+            "goal": "每次对一杯，让下面的杯子和上面的订单一样",
+            "steps": [
+              "白框亮后，上下不同就点一下，一样就等"
+            ],
+            "wait": "两杯都配好了。换把手后再看一眼，都不用点。",
+            "result": "两杯都对上了，咖啡可以送走了。"
+          }
+        }
       },
       {
         "id": "reality-02",
         "tier": 1,
-        "duration": 6800
+        "duration": 6800,
+        "presentation": {
+          "title": "收齐四只袜子",
+          "action": "收这一组",
+          "prompt": "收两组凑四只，变白才收",
+          "tip": "先找凑四只的两组。白底就能收。两点靠近时等黑星，星亮收能戴帽。变成横线还能收。",
+          "guide": {
+            "goal": "从三组里选两组，正好凑四只",
+            "steps": [
+              "找出加起来是四只的两组，第一组变白时点一下",
+              "看还差几只，等另一组变白再点"
+            ],
+            "result": "四只收齐，袜子开跳。"
+          },
+          "winLine": "四只袜子，终于凑了两双。",
+          "loseLine": "篮子只装得下四只。"
+        }
       },
       {
         "id": "retro-02",
         "tier": 1,
         "duration": 6200,
-        "instruction": "点一下开机，等灯亮再点确认"
+        "presentation": {
+          "title": "叫醒掌机",
+          "action": "按一下",
+          "prompt": "点一下开机，睁眼再点",
+          "tip": "先叫醒它。等屏幕上的眼睛睁开，再点一下确认。",
+          "guide": {
+            "goal": "叫醒睡着的掌机，让它笑起来",
+            "steps": [
+              "点一下开机，掌机开始醒来",
+              "屏幕变白、眼睛睁开，再点一下"
+            ],
+            "result": "掌机笑了，开机成功。"
+          }
+        }
       },
       {
         "id": "retro-03",
         "tier": 1,
-        "duration": 6600
+        "duration": 6600,
+        "presentation": {
+          "title": "读出光盘",
+          "action": "按一下",
+          "prompt": "点一下启动，盘变白再点",
+          "tip": "启动后盯住光盘。整张变白就点，错过可等下一圈。",
+          "guide": {
+            "goal": "趁整张光盘变白时读盘",
+            "steps": [
+              "点一下启动机器，盯住盘心",
+              "光盘变白时再点一下"
+            ],
+            "result": "读到了，光盘开始查指纹。"
+          }
+        }
       },
       {
         "id": "retro-04",
         "tier": 1,
-        "duration": 6600
+        "duration": 6600,
+        "presentation": {
+          "title": "锁住同款卡带",
+          "action": "按一下",
+          "prompt": "等号亮就点，打勾再点",
+          "tip": "看中间的小窗。白底等号亮时锁住，打勾再点。同款会来两次，第一次锁错还能补救。",
+          "guide": {
+            "goal": "锁住和左边样品图案相同的卡带",
+            "steps": [
+              "右边出现同样的图案，点一下锁住",
+              "等号变成勾，再点一下确认"
+            ],
+            "result": "两张卡带图案相同，配对成功。"
+          }
+        }
       },
       {
         "id": "scifi-01",
         "tier": 1,
-        "duration": 7200
+        "duration": 7200,
+        "presentation": {
+          "title": "让飞船过两道门",
+          "action": "换图案",
+          "prompt": "两片不同就点，一样就等",
+          "tip": "左片是飞船的图案，右片是当前门的图案。点一下换左片，配成笑脸就等。",
+          "guide": {
+            "goal": "让驾驶舱的两片镜片一样，连过两道门",
+            "steps": [
+              "两片不同就点一下，笑了就等",
+              "过第一道后再看一次，只有两片不同才点"
+            ],
+            "result": "两道门都放行了。",
+            "wait": "这次两道门都配好了。飞船一直笑，等它自己飞过去。"
+          }
+        }
       },
       {
         "id": "scifi-04",
         "tier": 1,
-        "duration": 6800
+        "duration": 6800,
+        "presentation": {
+          "title": "给月亮充电",
+          "action": "开关电源",
+          "prompt": "点一下充电，月亮亮圈再点停",
+          "tip": "点一下接通。月亮外圈变粗变白就能停，黑星出现时最准。停早了可以续充。",
+          "guide": {
+            "goal": "点一下给月亮充电，再点一下停住",
+            "steps": [
+              "点一下，月亮外圈开始填满",
+              "整圈变白就能点停，想拿精准章就等黑星"
+            ],
+            "result": "月亮充好了，停手。"
+          }
+        }
       },
       {
         "id": "iq-01",
         "tier": 0,
-        "duration": 6400
+        "duration": 6400,
+        "presentation": {
+          "title": "王冠藏在哪",
+          "action": "揭盖！",
+          "prompt": "跟住藏王冠的盖子，它亮起就点",
+          "tip": "记住藏王冠的盖子。换位时认准盖沿的刻痕，等那只盖子亮起再点。",
+          "guide": {
+            "goal": "揭开藏着王冠的盖子",
+            "steps": [
+              "等藏王冠的盖子亮起，点一下"
+            ],
+            "result": "盖子打开，找到了王冠。"
+          }
+        }
       },
       {
         "id": "iq-04",
         "tier": 0,
-        "duration": 6400,
-        "instruction": "记住图案，重现相同就点，变了就等"
+        "duration": 5452,
+        "presentation": {
+          "title": "认回旧工牌",
+          "action": "认领！",
+          "prompt": "记左右，完全一样才点",
+          "tip": "两个图案和位置都要相同。只要有一处变了，就等到结束。",
+          "guide": {
+            "goal": "只认领和刚才完全一样的工牌",
+            "steps": [
+              "第二张工牌的两个图案都没变，点一下认领"
+            ],
+            "result": "核对完毕。图案和左右位置都一样才认领。",
+            "wait": "这张工牌和刚才不同，别认领，等到结束。"
+          }
+        }
       },
       {
         "id": "iq-02",
         "tier": 0,
-        "duration": 7200
+        "duration": 7200,
+        "presentation": {
+          "title": "还原三盏灯",
+          "action": "按开关！",
+          "prompt": "记住亮暗，白框里的灯变了才点",
+          "tip": "按顺序核对。每盏不同的灯各点一下，没变的跳过。",
+          "guide": {
+            "goal": "把三盏灯还原成记住的亮暗",
+            "steps": [
+              "白框里的灯变了就点一下，没变的跳过"
+            ],
+            "result": "三盏灯都和原来一样了。"
+          }
+        }
       },
       {
         "id": "iq-03",
         "tier": 0,
-        "duration": 7200
-      }
-    ],
-    "practice": {
-      "intro": {
-        "types": [
-          "timing",
-          "timing",
-          "timing"
-        ]
-      },
-      "sports": {
-        "types": [
-          "move-jump",
-          "move-lanes",
-          "move-dash"
-        ]
-      },
-      "strange": {
-        "types": [
-          "strange-seal",
-          "strange-steady",
-          "strange-vote"
-        ]
-      },
-      "sciFi": {
-        "types": [
-          "reflection",
-          "routing",
-          "stabilizer"
-        ]
-      },
-      "retro": {
-        "types": [
-          "wake",
-          "selector",
-          "confirm"
-        ]
-      },
-      "reality": {
-        "types": [
-          "elbow",
-          "quota",
-          "stencil"
-        ]
-      },
-      "nature": {
-        "types": [
-          "beat-follow",
-          "beat-answer",
-          "beat-duet"
-        ],
-        "expert": [
-          "beat-duet",
-          "beat-answer",
-          "beat-follow"
-        ]
-      },
-      "iq": {
-        "types": [
-          "iq-position",
-          "iq-sequence",
-          "iq-compare"
-        ]
-      },
-      "mixed": {
-        "types": [
-          "catch",
-          "dial",
-          "pair"
-        ]
-      }
-    },
-    "sprint": {
-      "opening": [
-        {
-          "id": "moon",
-          "duration": 4700
-        },
-        {
-          "id": "monday",
-          "duration": 4550
-        },
-        {
-          "id": "bill-pop",
-          "duration": 4400
-        },
-        {
-          "id": "tune",
-          "duration": 4300
-        },
-        {
-          "id": "match",
-          "duration": 4250
-        },
-        {
-          "id": "verify",
-          "duration": 4100
-        },
-        {
-          "id": "lamp-blanket",
-          "duration": 4500,
-          "lesson": "two-tap"
-        },
-        {
-          "id": "strange-01",
-          "duration": 4000
-        },
-        {
-          "id": "bridge",
-          "duration": 3900
-        },
-        {
-          "id": "intro-a01",
-          "duration": 3800
-        },
-        {
-          "id": "recall",
-          "duration": 3650
+        "duration": 7200,
+        "presentation": {
+          "title": "照顺序敲铃",
+          "action": "敲铃！",
+          "prompt": "记两声，白铃图案对就点",
+          "tip": "先记黑铃上的两个图案，可能重复。铃变白后，每轮图案的先后会变，等记住的图案出现再点。",
+          "guide": {
+            "goal": "记住铃上先后出现的图案。星星低音，月亮高音，可能重复",
+            "steps": [
+              "白铃旁有一重声波，见到第一声的图案就点",
+              "两重声波，见到第二声的图案再点"
+            ],
+            "result": "两声铃都敲对了。"
+          }
         }
-      ],
-      "disabled": []
-    }
+      },
+      {
+        "id": "endless-descent",
+        "tier": 0,
+        "duration": 1000,
+        "presentation": {
+          "action": "点一下换向",
+          "prompt": "走出边缘往下落，点一下掉头",
+          "tip": "实心箭头指这层往哪走，空心箭头指下一层。走反了就点一下，避开尖刺。",
+          "guide": {
+            "goal": "让码鸭一层层往下走，别碰尖刺，也别掉出画面。",
+            "steps": [
+              "先别点，让码鸭往右走出平台。",
+              "白色回转牌亮起就能点，落到第一层再点也行。看到勾就保持向左。"
+            ],
+            "result": "落到第二层了！示范到这里，自己玩可以一直往下，超过 100 层也能继续。"
+          }
+        }
+      }
+    ]
   },
   "decisions": {
     "strange": {
@@ -2720,6 +2875,510 @@ export const gameData = {
       },
       "sprintOnly": []
     }
+  },
+  "week-two": {
+    "schemaVersion": 1,
+    "id": "week-02",
+    "title": "码鸭夜市开张",
+    "theme": "从傍晚摆摊到深夜收摊，码鸭只想准时收工。",
+    "status": "campaign",
+    "finale": {
+      "id": "endless-flight",
+      "tier": 0,
+      "duration": 1000
+    },
+    "games": [
+      {
+        "id": "w2-cart",
+        "precisionTip": "双箭头再亮就推，两推到旗",
+        "title": "把摊车推到旗子下",
+        "type": "cart-impulse",
+        "action": "推车！",
+        "prompt": "点一下推车，箭头再亮就再推",
+        "mechanic": "冲量、惯性与货物稳定",
+        "duration": 6200,
+        "params": {
+          "push": 340,
+          "drag": 500,
+          "safeSpeed": 530,
+          "finish": 290
+        },
+        "winLine": "车过去了，老板还在原地。",
+        "loseLine": "门槛没动，库存先下班了。",
+        "tip": "车还在冲时先等，看到白箭头再推。",
+        "guide": {
+          "goal": "把摊车和货一起送到右边的旗子下",
+          "steps": [
+            "车前有白箭头，点一下把车推出去",
+            "车慢下来，双箭头再亮时点第二下"
+          ],
+          "result": "摊车越过门槛，带着货到达终点。"
+        }
+      },
+      {
+        "id": "w2-cloth",
+        "precisionTip": "箭头一亮就抽，两下稳住杯子",
+        "title": "抽走桌布",
+        "type": "cloth-pull",
+        "action": "快抽！",
+        "prompt": "点一下抽布，等双箭头再亮再抽",
+        "mechanic": "桌布与杯子的差动摩擦",
+        "duration": 6200,
+        "params": {
+          "pull": 560,
+          "friction": 1050,
+          "exit": 265
+        },
+        "winLine": "杯子：刚才谁碰了我的工位？",
+        "loseLine": "桌布带着杯子一起辞职了。",
+        "tip": "白条填满，双箭头再亮时快抽第二下。",
+        "guide": {
+          "goal": "把桌布抽走，留下三个杯子",
+          "steps": [
+            "点一下，把桌布往右抽",
+            "白条填满，双箭头再亮时点第二下"
+          ],
+          "result": "布抽走了，三个杯子都留在桌上。"
+        }
+      },
+      {
+        "id": "w2-lantern",
+        "precisionTip": "一次扶在正中",
+        "title": "扶正灯笼",
+        "type": "lantern-damp",
+        "action": "扶住！",
+        "prompt": "灯笼摆到中线时点一下",
+        "mechanic": "摆锤角速度与反向冲量",
+        "duration": 6500,
+        "params": {
+          "stiffness": 95,
+          "damping": 1.4,
+          "kick": 6.2
+        },
+        "winLine": "灯笼停止摇摆，隔壁摊继续摇滚。",
+        "loseLine": "招牌改名：灯笼大摆锤。",
+        "tip": "等灯笼盖住中线再点，扶住后别再碰。",
+        "guide": {
+          "goal": "让晃动的灯笼停在正中间",
+          "steps": [
+            "灯笼摆到中间，盖住竖虚线时点一下"
+          ],
+          "result": "灯笼稳稳地垂在中间。"
+        }
+      },
+      {
+        "id": "w2-cap",
+        "precisionTip": "让瓶盖落在桶中央",
+        "title": "弹走瓶盖",
+        "type": "cap-ricochet",
+        "action": "弹！",
+        "prompt": "虚线折回桶里，点一下弹瓶盖",
+        "mechanic": "抛射与碰撞反射",
+        "duration": 6200,
+        "params": {
+          "gravity": 300,
+          "speed": 350,
+          "bucketX": 145,
+          "bucketWidth": 42,
+          "angleStart": -0.18,
+          "angleSpan": -0.5
+        },
+        "winLine": "瓶盖找到了自己的停车位。",
+        "loseLine": "隔壁摊收到一份飞盖外卖。",
+        "tip": "等反弹虚线落进桶，桶口亮时点一下。",
+        "guide": {
+          "goal": "让瓶盖撞上斜板，再弹进桶里",
+          "steps": [
+            "看虚线碰板折回，桶口亮起时点一下"
+          ],
+          "result": "瓶盖碰到斜板，弹回来落进桶里。"
+        }
+      },
+      {
+        "id": "w2-grill",
+        "precisionTip": "只翻一次，刚熟就翻",
+        "title": "烤熟两面",
+        "type": "grill-flip",
+        "action": "翻面！",
+        "prompt": "第一面打勾就点一下翻面",
+        "mechanic": "两面独立累计受热",
+        "duration": 6500,
+        "params": {
+          "heatRate": 2.6,
+          "ready": 0.86,
+          "burn": 1.45
+        },
+        "winLine": "两面都熟，只有老板还很生。",
+        "loseLine": "菜单新增：炭烤炭。",
+        "tip": "等第一面出现勾再翻，第二面让它自己烤熟。",
+        "guide": {
+          "goal": "把烤串两面都烤熟",
+          "steps": [
+            "左边第一格出现勾，点一下翻面，然后等另一面烤熟"
+          ],
+          "result": "两面都打勾，烤串刚好熟。"
+        }
+      },
+      {
+        "id": "w2-dough",
+        "precisionTip": "右端星光亮时，只回头一次",
+        "title": "擀平面团",
+        "type": "dough-roll",
+        "action": "擀回去！",
+        "prompt": "等擀面杖走到最右边，点一下回头",
+        "mechanic": "空间厚度与往返覆盖",
+        "duration": 6800,
+        "params": {
+          "speed": 820,
+          "pressRate": 6.06,
+          "minThickness": 0.2,
+          "maxThickness": 0.64,
+          "holeThickness": 0.08
+        },
+        "winLine": "面皮终于不分高低贵贱。",
+        "loseLine": "这张饼自带天窗。",
+        "tip": "到右端再掉头，整张面皮都要擀到。",
+        "guide": {
+          "goal": "把整张面皮擀平",
+          "steps": [
+            "擀面杖走到最右端时点一下，让它往回擀"
+          ],
+          "result": "擀面杖滚回来，整张面皮一样薄。"
+        }
+      },
+      {
+        "id": "w2-rice",
+        "precisionTip": "两刀都切在缝中央",
+        "title": "切开年糕",
+        "type": "rice-cut",
+        "action": "沿缝切！",
+        "prompt": "刀尖对准虚线，点一下切开",
+        "mechanic": "几何切割与连接断开",
+        "duration": 6200,
+        "params": {
+          "tolerance": 16
+        },
+        "winLine": "年糕同意分开结账。",
+        "loseLine": "年糕还想再分开一点。",
+        "tip": "两条虚线各切一次，别切到年糕的脸。",
+        "guide": {
+          "goal": "沿两条缝把年糕切成三块",
+          "steps": [
+            "刀尖对准先经过的虚线，点一下切开",
+            "移到另一条虚线，再点一下"
+          ],
+          "result": "三块年糕分开了，每张脸都完好。"
+        }
+      },
+      {
+        "id": "w2-pan",
+        "precisionTip": "只刷两次就擦净",
+        "title": "刷掉锅巴",
+        "type": "pan-scrub",
+        "action": "刷干净！",
+        "prompt": "点一下压下刷子，擦掉所有黑斑",
+        "mechanic": "接触轨迹与污渍面积消除",
+        "duration": 6500,
+        "params": {
+          "stroke": 0.21,
+          "radius": 19
+        },
+        "winLine": "锅洗白了，老板没有。",
+        "loseLine": "这口黑锅还得接着背。",
+        "tip": "刷子会自己抬起。还有黑斑时，再点一下补刷。",
+        "guide": {
+          "goal": "刷掉锅底所有黑斑",
+          "steps": [
+            "看刷子移动方向，靠近第一团黑斑就点",
+            "刷子抬起后，靠近剩下的黑斑再点"
+          ],
+          "result": "锅底的黑斑全部变成闪光。"
+        }
+      },
+      {
+        "id": "w2-straw",
+        "precisionTip": "三推以内，回弹后趁双箭头推",
+        "title": "推出珍珠",
+        "type": "straw-clear",
+        "action": "戳出去！",
+        "prompt": "点一下推珍珠，推杆退回再点",
+        "mechanic": "推杆撞击珍珠，珍珠滚进杯子",
+        "duration": 6200,
+        "params": {
+          "impulse": 6
+        },
+        "winLine": "珍珠终于通过了入职通道。",
+        "loseLine": "珍珠决定住在吸管里。",
+        "tip": "等推杆退回，再把珍珠推进杯子。",
+        "guide": {
+          "goal": "把吸管里的珍珠推到右边杯子里",
+          "steps": [
+            "点一下，让左边的推杆撞向珍珠",
+            "珍珠还在管里，双箭头向右时再推"
+          ],
+          "result": "珍珠从吸管右端滚进杯子。"
+        }
+      },
+      {
+        "id": "w2-bag",
+        "precisionTip": "三口吹开，末次短线在框内",
+        "title": "吹开纸袋",
+        "type": "bag-inflate",
+        "action": "吹鼓它！",
+        "prompt": "点一下吹一口，别把袋子吹破",
+        "mechanic": "吹气撑开袋口，太急会吹破",
+        "duration": 6500,
+        "params": {
+          "puff": 0.36,
+          "leak": 0.11
+        },
+        "winLine": "袋子张嘴了，但没说谢谢。",
+        "loseLine": "一份外卖，打包成了空气。",
+        "tip": "分开吹几口。袋子鼓起来后，等袋口张开。",
+        "guide": {
+          "goal": "把瘪纸袋吹鼓，让袋口张开",
+          "steps": [
+            "点一下，往袋子里吹一口气",
+            "袋子开始鼓起来，再点一下吹第二口",
+            "等气压短线进入白框，再吹第三口"
+          ],
+          "result": "纸袋鼓起来，袋口张开了。"
+        }
+      },
+      {
+        "id": "w2-bowls",
+        "precisionTip": "两只碗都落在碗心",
+        "title": "叠好两只碗",
+        "type": "bowl-stack",
+        "action": "叠上去！",
+        "prompt": "虚线指向碗心就放，叠两只",
+        "mechanic": "自由落体、支撑区与重心",
+        "duration": 7000,
+        "params": {
+          "amplitude": 69
+        },
+        "winLine": "纸碗升职为夜市地标。",
+        "loseLine": "地标申请改建成平房。",
+        "tip": "碗落下时还会往前飘，提前一点放手。",
+        "guide": {
+          "goal": "把两只移动的碗叠到下面的碗上",
+          "steps": [
+            "看虚线落点，指向下方碗心就点一下",
+            "等第一只落稳，新碗快对齐时再点一下"
+          ],
+          "result": "两只碗顺着原来的方向飘落，三只碗叠稳了。"
+        }
+      },
+      {
+        "id": "w2-rain",
+        "precisionTip": "只掉头两次，用伞中部接",
+        "title": "给炭火撑伞",
+        "type": "rain-shield",
+        "action": "挡住雨！",
+        "prompt": "点一下让伞掉头，去云下面接雨",
+        "mechanic": "移动遮挡与雨滴空间碰撞",
+        "duration": 7000,
+        "params": {
+          "mirror": true,
+          "halfWidth": 37,
+          "speed": 240
+        },
+        "winLine": "炭火保住了，码鸭全湿了。",
+        "loseLine": "今晚只卖凉拌。",
+        "tip": "实心云先下雨，空心云是下一滴。接住就转向。",
+        "guide": {
+          "goal": "用伞挡住三滴雨，保护下面的炭火",
+          "steps": [
+            "接住实心云的雨，点一下转向空心云",
+            "接住第二滴雨，再点一下转回去"
+          ],
+          "result": "三滴雨都被伞挡住，炭火还亮着。"
+        }
+      },
+      {
+        "id": "w2-queue",
+        "precisionTip": "门一空就放下一位",
+        "title": "叫号放人",
+        "type": "queue-release",
+        "action": "放人！",
+        "prompt": "门口空了就点，放三位客人过去",
+        "mechanic": "让三位客人依次穿过窄门",
+        "duration": 6500,
+        "params": {
+          "customers": 3,
+          "walkSpeed": 320,
+          "safeGap": 48
+        },
+        "winLine": "每位客人都保住了自己的脚。",
+        "loseLine": "排队升级为叠叠乐。",
+        "tip": "背包客慢，头带客快。门口箭头回来再放下一位。",
+        "guide": {
+          "goal": "让三位客人一个接一个穿过门",
+          "steps": [
+            "门里有箭头，点一下放第一位",
+            "门上的白线走满，箭头回来，点一下放第二位",
+            "门里再次出现箭头，点一下放最后一位"
+          ],
+          "result": "三位客人都通过窄门，没人挤在门口。"
+        }
+      },
+      {
+        "id": "w2-bubble",
+        "precisionTip": "第一趟一把刮出去",
+        "title": "刮走气泡",
+        "type": "bubble-squeegee",
+        "action": "刮出去！",
+        "prompt": "刮板靠近气泡左边时点",
+        "mechanic": "刮板推动气泡滑出贴膜",
+        "duration": 6500,
+        "params": {
+          "sweeps": 2,
+          "contact": 38,
+          "pushSpeed": 410,
+          "friction": 1.35
+        },
+        "winLine": "气泡搬走了，招牌终于平了。",
+        "loseLine": "招牌偷偷养了一颗珍珠。",
+        "tip": "箭头亮时推。第一趟错过了，还有第二趟。",
+        "guide": {
+          "goal": "把气泡从右边的缺口刮出去",
+          "steps": [
+            "刮板从左边靠近气泡时，点一下往右推"
+          ],
+          "result": "气泡滑出缺口，贴膜平了。"
+        }
+      },
+      {
+        "id": "w2-receipt",
+        "precisionTip": "三次收完，尽量等双箭头",
+        "title": "收回小票",
+        "type": "receipt-reel",
+        "action": "收绳！",
+        "prompt": "点一下收一截，绕开钩子",
+        "mechanic": "分段收绳，避开挂钩",
+        "duration": 6800,
+        "params": {
+          "length": 158,
+          "pullLength": 46,
+          "pullSpeed": 460,
+          "baseAngle": 0.19,
+          "swing": 0.15,
+          "hookX": 164,
+          "hookY": 44,
+          "hookRadius": 10
+        },
+        "winLine": "小票回来了，报销还得等。",
+        "loseLine": "发票已挂在天边。",
+        "tip": "看虚线，小票会沿线收回来。等它绕开钩子再点。",
+        "guide": {
+          "goal": "把小票拉回左边，别挂到钩子上",
+          "steps": [
+            "点一下收一截绳，让小票靠近钩子",
+            "等虚线绕过钩子、出现双箭头再收",
+            "小票越过钩子后，再点一下拉回来"
+          ],
+          "result": "小票绕过钩子，回到左边。"
+        }
+      },
+      {
+        "id": "w2-shim",
+        "precisionTip": "板头落在白台中央",
+        "title": "搭桥过沟",
+        "type": "plank-bridge",
+        "action": "放倒！",
+        "prompt": "木板够到对岸时点一下",
+        "mechanic": "竖板逐渐伸长，放倒后搭住对岸",
+        "duration": 6500,
+        "params": {
+          "reach": 122,
+          "width": 60
+        },
+        "winLine": "桥通了，外卖也通了。",
+        "loseLine": "今晚改送水上外卖。",
+        "tip": "看虚线落点，让板头搭在对岸的白台上。",
+        "guide": {
+          "goal": "放倒木板，让板头搭在对岸白台上",
+          "steps": [
+            "看木板右边的虚线，末端落在白台上时点一下"
+          ],
+          "result": "木板横跨水沟，板头稳稳搭在白台上。"
+        }
+      },
+      {
+        "id": "w2-carton",
+        "precisionTip": "猫跳到最远时盖箱",
+        "title": "别把猫装箱",
+        "type": "cat-carton",
+        "action": "盖箱！",
+        "prompt": "等猫跳出去，点一下盖箱",
+        "mechanic": "趁猫跳出纸箱合上箱盖",
+        "duration": 6500,
+        "params": {
+          "period": 0.61
+        },
+        "winLine": "猫拒绝包邮。",
+        "loseLine": "箱里传来一声喵。",
+        "tip": "等猫的尾巴也离开箱口再盖。",
+        "guide": {
+          "goal": "等猫跳出纸箱，再把盖子合上",
+          "steps": [
+            "看到整只猫都跳到箱子外面，点一下合盖"
+          ],
+          "result": "纸箱盖好了，猫留在外面。"
+        }
+      },
+      {
+        "id": "w2-label",
+        "precisionTip": "两边双箭头各扇一次",
+        "title": "扇灭两根蜡烛",
+        "type": "fan-candles",
+        "action": "扇灭！",
+        "prompt": "扇子朝哪边，点一下就往哪边吹",
+        "mechanic": "转动扇子，向左右分别送风灭烛",
+        "duration": 6500,
+        "params": {
+          "period": 0.62
+        },
+        "winLine": "夜市熄灯，月亮接班。",
+        "loseLine": "还有蜡烛在加班。",
+        "tip": "左右各扇一次，看看哪根还在冒火。",
+        "guide": {
+          "goal": "用扇子把两边的蜡烛都扇灭",
+          "steps": [
+            "扇子朝向一根蜡烛时，点一下扇风",
+            "等扇子转向还亮着的那根，再点一下"
+          ],
+          "result": "两根蜡烛的火苗都灭了。"
+        }
+      },
+      {
+        "id": "w2-mosquito",
+        "precisionTip": "空心圆正中亮点时拍",
+        "title": "拍到蚊子",
+        "type": "delayed-swat",
+        "action": "拍！",
+        "prompt": "看空心影子，飞到拍子下就点",
+        "mechanic": "看飞行方向，提前落拍",
+        "duration": 6200,
+        "params": {
+          "amplitude": 87,
+          "frequency": 10,
+          "delay": 0.065,
+          "targetX": 222,
+          "radius": 27
+        },
+        "winLine": "最后一位客人终于停止嗡嗡。",
+        "loseLine": "蚊子给本摊打了五星好吸。",
+        "tip": "拍子落下要一点时间，空心影子是蚊子那时的位置。",
+        "guide": {
+          "goal": "让拍子落下时正好拍中蚊子",
+          "steps": [
+            "空心圆表示蚊子接下来会飞到哪。圆进入拍子下方的虚线之间就点一下"
+          ],
+          "result": "拍子落下，正好拍中飞过来的蚊子。"
+        }
+      }
+    ]
   },
   "workshop": {
     "intro": {

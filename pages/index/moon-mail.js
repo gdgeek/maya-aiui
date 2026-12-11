@@ -61,12 +61,12 @@ function drawEnvelope(ctx, x, y, hit) {
   fillBox(ctx, edge, x + 23, y - 16, 8, 6);
 }
 
-function stampHalfWidth(state) {
+export function stampHalfWidth(state) {
   const difficulty = Math.max(0, Math.min(1, state.difficulty || 0));
   return state.halfWidth - difficulty * 0.022;
 }
 
-function alignsWithStamp(progress, state) {
+export function alignsWithStamp(progress, state) {
   const halfWidth = stampHalfWidth(state);
   return progress >= state.center - halfWidth && progress <= state.center + halfWidth;
 }
@@ -131,8 +131,14 @@ const moon = {
     fillBox(ctx, LINE, 98, 63, 5, 4);
     fillBox(ctx, DIM, 94, 72, 7, 4);
   },
-  tap(progress, state) {
-    if (state.practice && progress < state.center - stampHalfWidth(state)) return null;
+  tap(progress, state, receipt) {
+    if (state.practice && progress < state.center - stampHalfWidth(state)) {
+      if (state.mailSide) {
+        state.earlyAt = progress;
+        if (receipt) receipt.ignored = true;
+      }
+      return null;
+    }
     return alignsWithStamp(progress, state) ? 'win' : 'lose';
   },
   perfect(progress, state) {

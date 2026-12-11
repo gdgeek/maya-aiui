@@ -428,7 +428,12 @@ const count = {
       line(ctx, LINE, 2, 239, 54, 247, 59);
     }
   },
-  tap(progress, state) {
+  tap(progress, state, receipt) {
+    if (state.breath && progress<state.pulses[state.target] && state.hiccupAt==null) {
+      state.hiccupAt=progress;
+      if (receipt) receipt.ignored=true;
+      return null;
+    }
     return pulseWindow(progress, state.pulses[state.target ?? 2], state) ? 'win' : 'lose';
   },
   timeout: missed,

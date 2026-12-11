@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { bindingTicket, createGameClient, sessionStamp } from '../network/client.js';
+import { scanBindingCode } from '../network/scanner.js';
 
 const origin = 'https://game.example.test';
 const bindingCode = `${origin}/bind?ticket=${'x'.repeat(43)}`;
@@ -13,15 +14,18 @@ async function loadAccount(client, query, scan = () => {}, host = {}) {
     .replace(/import\s+\{[^}]+\}\s+from\s+['"][^'"]+['"];?/g, '')
     .replace('export default', 'return');
   const definition = new Function(
-    'gameClient', 'scanBindingCode', 'bindingTicket', 'getAgentDeviceId', 'wx', 'window',
+    'gameClient', 'gameplayTelemetry', 'scanBindingCode', 'bindingTicket', 'getAgentDeviceId', 'wx', 'window',
     'Date', 'Sound', 'setTimeout', 'clearTimeout', script,
   )(
-    client, scan, bindingTicket, host.deviceIdentity || (() => agentDeviceId),
+    client, host.telemetry, scan, bindingTicket, host.deviceIdentity || (() => agentDeviceId),
     { navigateBack: host.navigateBack || (() => {}) }, { innerHeight: host.height ?? 352 },
     host.clock ? { now: host.clock } : Date, host.Sound,
     host.setTimeout || setTimeout, host.clearTimeout || clearTimeout,
   );
-  const page = { ...definition, data: { ...definition.data }, setData(value) { Object.assign(this.data, value); } };
+  const page = { ...definition, data: { ...definition.data }, setData(value) {
+    Object.assign(this.data, value);
+    host.onRender?.(value);
+  } };
   page.onLoad(query);
   page.visible = true;
   return page;
@@ -33,6 +37,31 @@ function deferredClient() {
     leaderboard: (period, signal) => new Promise(resolve => pending.push({ period, signal, resolve })) };
 }
 const board = (period, name) => ({ period, items: [{ rank: 1, userId: '1', nickname: name, score: 100 }], me: null });
+
+test('gameplay statistics requires an explicit choice and works offline', async () => {
+  let enabled = false, navigations = 0;
+  const changes = [];
+  const page = await loadAccount({}, { entry: 'telemetry' }, undefined, {
+    navigateBack() { navigations++; },
+    telemetry: { enabled: () => enabled, setEnabled(value) { changes.push(value); return enabled = value; } },
+  });
+  page.onShow();
+  assert.match(page.data.telemetryTitle, /已关闭/);
+  assert.match(page.data.status, /用于改进玩法/);
+  const enter = { code: 'GlobalHook', preventDefault() {} };
+  page.onKeyDown(enter);
+  page.onKeyUp(enter);
+  assert.deepEqual(changes, []);
+  assert.equal(navigations, 1);
+
+  page.onKeyDown({ code: 'ArrowDown', preventDefault() {} });
+  page.onKeyDown(enter);
+  page.onKeyUp(enter);
+  assert.match(page.data.telemetryTitle, /已开启/);
+  page.tapSecond();
+  assert.match(page.data.telemetryTitle, /已关闭/);
+  assert.deepEqual(changes, [true, false]);
+});
 
 test('binding upgrade displays the six-digit comparison code without reopening the camera', async () => {
   let finish;
@@ -64,6 +93,7 @@ test('binding success stores the session, plays a sound and returns after showin
   let scans = 0;
   let time = 0;
   let navigations = 0;
+  let challenges = 0;
   const sounds = [];
   let destroyed = 0;
   const timers = new Map();
@@ -79,6 +109,7 @@ test('binding success stores the session, plays a sound and returns after showin
       return { deviceBound: true, agentDeviceId, user: { nickname: '测试玩家', phoneVerified: true } };
     },
     acceptSession(value) { session = value; },
+    queueChallengeAfterBinding() { challenges++; },
   };
   const page = await loadAccount(client, { entry: 'bind' }, async ({ accept }) => {
     scans++;
@@ -111,15 +142,17 @@ test('binding success stores the session, plays a sound and returns after showin
   assert.equal(page.data.bound, true);
   assert.deepEqual(page.data.actions.map(action => action.id), ['back']);
   assert.equal(page.data.busy, false);
-  assert.match(page.data.status, /绑定成功/);
+  assert.match(page.data.scanTitle, /绑定成功/);
   assert.equal(session.user.nickname, '测试玩家');
   assert.equal(session.deviceBound, true); assert.equal(session.agentDeviceId, agentDeviceId);
   assert.deepEqual(sounds, ['/assets/start.wav', '/assets/repair.wav']);
   assert.equal(navigations, 0);
+  assert.equal(challenges, 0);
   assert.deepEqual([...timers.values()], [900]);
   time = 900;
   [...timers.keys()][0]();
   assert.equal(navigations, 1);
+  assert.equal(challenges, 1);
   assert.equal(destroyed, 2);
   assert.equal(timers.size, 0);
   await page.onShow();
@@ -147,7 +180,7 @@ test('binding view waits in a card and starts automatically on full-screen targe
   assert.equal(page.data.bound, true);
 });
 
-test('the opening key does not exit the scanner, but a fresh press cancels a pending claim', async () => {
+test('the opening key does not exit the scanner, but a fresh Backspace cancels a pending claim', async () => {
   let time = 0;
   let navigations = 0;
   let commits = 0;
@@ -176,11 +209,12 @@ test('the opening key does not exit the scanner, but a fresh press cancels a pen
   assert.equal(navigations, 0);
   assert.equal(claimSignal.aborted, false);
 
-  page.onKeyDown(press);
-  page.onKeyDown({ ...press, repeat: true });
+  const back = { ...press, code: 'Backspace' };
+  page.onKeyDown(back);
+  page.onKeyDown({ ...back, repeat: true });
   assert.equal(navigations, 0);
-  page.onKeyUp(press);
-  page.onKeyUp(press);
+  page.onKeyUp(back);
+  page.onKeyUp(back);
   assert.equal(prevented, true);
   assert.equal(navigations, 1);
   assert.equal(claimSignal.aborted, true);
@@ -351,6 +385,225 @@ function strictNativeTimers() {
   };
 }
 
+function tutorialCamera() {
+  const state = { opens: 0, grabs: 0, closes: 0, stops: 0, signal: null };
+  let deliver;
+  const track = { stop() { state.stops++; } };
+  const navigatorObject = { mediaDevices: { async getUserMedia(options) {
+    assert.deepEqual(options, { video: true, audio: false });
+    state.opens++;
+    return { getTracks: () => [track], getVideoTracks: () => [track] };
+  } } };
+  class Capture {
+    async grabFrame() {
+      state.grabs++;
+      return { close() { state.closes++; } };
+    }
+  }
+  class Detector {
+    detect() { return new Promise(resolve => { deliver = resolve; }); }
+  }
+  return {
+    state,
+    scan(options) {
+      state.signal = options.signal;
+      return scanBindingCode({ ...options, navigatorObject, Capture, Detector });
+    },
+    detect(...values) { deliver(values.map(rawValue => ({ rawValue }))); },
+  };
+}
+
+function tapScanner(page, code = 'Enter') {
+  const press = { code, preventDefault() {} };
+  page.onKeyDown(press);
+  page.onKeyUp(press);
+}
+
+test('the single-page binding guide keeps one live camera without changing the page on a short press', async () => {
+  const timers = strictNativeTimers();
+  const camera = tutorialCamera();
+  const secureCode = `${origin}/bind?mode=secure&ticket=${'a'.repeat(64)}`;
+  let time = 0, renders = 0, identity = null, completeBinding;
+  const saved = { deviceBound: true, agentDeviceId, user: { nickname: '试玩玩家', phoneVerified: true } };
+  const page = await loadAccount({
+    origin, configured: () => true, session: () => identity, acceptSession(value) { identity = value; },
+    claim(raw, deviceId, signal, confirm) {
+      assert.equal(raw, secureCode);
+      assert.equal(deviceId, agentDeviceId);
+      assert.equal(signal, camera.state.signal);
+      assert.equal(camera.state.stops, 1, 'the camera closes before showing comparison digits');
+      confirm('042731');
+      return new Promise(resolve => { completeBinding = resolve; });
+    },
+  }, { entry: 'bind' }, camera.scan, { ...timers, clock: () => time, onRender() { renders++; } });
+
+  page.onTargetChanged('_current');
+  await page.onShow();
+  assert.equal(page.data.scanPhase, 'waiting');
+  assert.equal(timers.active.size, 0);
+  assert.equal(camera.state.opens, 0);
+
+  page.onTargetChanged('_blank');
+  await new Promise(resolve => setImmediate(resolve));
+  const scanSignal = camera.state.signal;
+  const scanRenders = renders;
+  assert.equal(page.data.scanPhase, 'camera');
+  assert.equal(camera.state.opens, 1, 'scanning starts without waiting for a tap');
+  assert.equal(camera.state.grabs, 1);
+  assert.equal(timers.active.size, 0);
+  time = 800;
+  for (const code of ['Enter', 'GlobalHook', 'Enter']) {
+    time += 200;
+    tapScanner(page, code);
+    assert.equal(renders, scanRenders, 'short presses do not change the guide');
+    assert.equal(page.data.scanPhase, 'camera');
+    assert.equal(camera.state.opens, 1);
+    assert.equal(camera.state.signal, scanSignal);
+    assert.equal(scanSignal.aborted, false);
+  }
+  assert.equal(timers.active.size, 0, 'short presses leave no hold timer while the QR detector waits');
+
+  camera.detect('https://other.example.test/unrelated', secureCode);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(camera.state.closes, 1);
+  assert.equal(page.data.scanPhase, 'confirm');
+  assert.equal(page.data.confirmationCode, '042 731');
+  assert.equal(timers.active.size, 0);
+  completeBinding(saved);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(identity, saved);
+  assert.equal(page.data.scanPhase, 'success');
+  assert.equal(timers.active.size, 1, 'only the original binding success return timer remains');
+  page.onHide();
+  assert.equal(timers.active.size, 0);
+});
+
+test('a QR read goes straight to the comparison code without prior input', async () => {
+  const timers = strictNativeTimers();
+  const camera = tutorialCamera();
+  let time = 0, completeBinding;
+  const page = await loadAccount({
+    origin, configured: () => true, session: () => null,
+    claim(_raw, _device, _signal, confirm) {
+      assert.equal(timers.active.size, 0);
+      confirm('042731');
+      return new Promise(resolve => { completeBinding = resolve; });
+    },
+    acceptSession() { assert.fail('a hidden confirmation cannot replace the binding'); },
+  }, { entry: 'bind' }, camera.scan, { ...timers, clock: () => time });
+  const pending = page.onShow();
+  await new Promise(resolve => setImmediate(resolve));
+
+  camera.detect(bindingCode);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(camera.state.stops, 1);
+  assert.equal(page.data.scanPhase, 'confirm');
+  assert.equal(page.data.confirmationCode, '042 731');
+  time = 800;
+  tapScanner(page);
+  assert.equal(page.data.scanPhase, 'confirm');
+  assert.equal(page.data.confirmationCode, '042 731');
+  assert.equal(timers.active.size, 0);
+  page.onHide();
+  completeBinding({});
+  await pending;
+});
+
+test('leaving the camera cancels a held exit and ignores any queued hold or detection', async t => {
+  for (const [event, stop] of [
+    ['hide', page => page.onHide()],
+    ['unload', page => page.onUnload()],
+    ['leave full screen', page => page.onTargetChanged('_current')],
+  ]) await t.test(event, async () => {
+    const timers = strictNativeTimers();
+    const camera = tutorialCamera();
+    let time = 0, navigations = 0;
+    const page = await loadAccount({
+      origin, configured: () => true, session: () => null,
+      claim() { assert.fail('a cancelled scan cannot claim a late QR code'); },
+    }, { entry: 'bind' }, camera.scan, {
+      ...timers, clock: () => time, navigateBack() { navigations++; },
+    });
+    const pending = page.onShow();
+    await new Promise(resolve => setImmediate(resolve));
+    time = 800;
+    page.onKeyDown({ code: 'Enter', preventDefault() {} });
+    assert.equal(timers.active.size, 1);
+    const [{ callback: lateTick }] = timers.active.values();
+    stop(page);
+    assert.equal(timers.active.size, 0);
+    assert.equal(camera.state.signal.aborted, true);
+    assert.equal(camera.state.stops, 1);
+    const scanPhase = page.data.scanPhase;
+    time = 1450;
+    lateTick();
+    camera.detect(bindingCode);
+    await pending;
+    assert.equal(page.data.scanPhase, scanPhase);
+    assert.equal(timers.active.size, 0);
+    assert.equal(camera.state.closes, 1);
+    assert.equal(camera.state.stops, 1);
+    assert.equal(navigations, 0);
+  });
+});
+
+test('a fresh long press returns to the game exactly once while an opening or short press keeps scanning', async t => {
+  for (const [entry, code, query] of [['binding', 'Enter', { entry: 'bind' }], ['account', 'GlobalHook', {}]]) {
+    await t.test(entry, async () => {
+      const timers = strictNativeTimers();
+      const camera = tutorialCamera();
+      let time = 0, navigations = 0;
+      const page = await loadAccount({
+        origin, configured: () => true, session: () => null,
+        claim() { assert.fail('an exited scan cannot claim a late QR code'); },
+      }, query, camera.scan, {
+        ...timers, clock: () => time, navigateBack() { navigations++; },
+      });
+      let pending = page.onShow();
+      if (entry === 'account') pending = page.openScanner();
+      await new Promise(resolve => setImmediate(resolve));
+      const press = { code, preventDefault() {} };
+      const holds = () => [...timers.active].filter(([, job]) => job.delay === 650);
+
+      time = 100;
+      page.onKeyDown(press);
+      assert.equal(holds().length, 0, 'the opening key falls within the scanner guard');
+      time = 800;
+      page.onKeyUp(press);
+      assert.equal(navigations, 0);
+
+      page.onKeyDown(press);
+      assert.equal(holds().length, 1);
+      time = 900;
+      page.onKeyUp(press);
+      assert.equal(holds().length, 0);
+      assert.equal(navigations, 0);
+      assert.equal(page.data.scanPhase, 'camera');
+      assert.equal(camera.state.signal.aborted, false);
+
+      time = 950;
+      page.onKeyDown(press);
+      page.onKeyDown({ ...press, repeat: true });
+      assert.equal(holds().length, 1);
+      const [[id, { callback }]] = holds();
+      time = 950 + 650;
+      timers.active.delete(id);
+      callback();
+      page.onKeyUp(press);
+      page.onKeyUp(press);
+      assert.equal(navigations, 1);
+      assert.equal(page.data.busy, false);
+      assert.equal(camera.state.signal.aborted, true);
+      assert.equal(camera.state.stops, 1);
+      assert.equal(timers.active.size, 0);
+      camera.detect(bindingCode);
+      await pending;
+      assert.equal(page.data.bound, false);
+      assert.equal(navigations, 1);
+    });
+  }
+});
+
 test('native timer cleanup preserves a missing-device-identity error before a scan hint exists', async () => {
   const timers = strictNativeTimers();
   const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
@@ -363,7 +616,7 @@ test('native timer cleanup preserves a missing-device-identity error before a sc
   assert.deepEqual(timers.cleared, []);
 });
 
-test('native timer cleanup accepts timer zero and releases scan hints and binding feedback exactly once', async () => {
+test('native timer cleanup accepts timer zero and releases the binding success timer exactly once', async () => {
   const timers = strictNativeTimers();
   let identity = null;
   const page = await loadAccount({ origin, configured: () => true, session: () => identity,
@@ -371,13 +624,13 @@ test('native timer cleanup accepts timer zero and releases scan hints and bindin
     { entry: 'bind' }, async () => bindingCode, timers);
   await page.onShow();
   assert.equal(page.data.bound, true); assert.equal(page.data.busy, false);
-  assert.deepEqual(timers.cleared, [0]);
+  assert.deepEqual(timers.cleared, []);
   assert.equal(timers.active.size, 1);
   assert.doesNotThrow(() => page.onHide()); assert.doesNotThrow(() => page.onUnload());
-  assert.deepEqual(timers.cleared, [0, 1]); assert.equal(timers.active.size, 0);
+  assert.deepEqual(timers.cleared, [0]); assert.equal(timers.active.size, 0);
 });
 
-test('hiding during camera capture clears its native timer and ignores a late code', async () => {
+test('hiding during camera capture ignores a late code without clearing an absent timer', async () => {
   const timers = strictNativeTimers(); let resolve;
   const page = await loadAccount({ configured: () => true, session: () => null,
     claim() { assert.fail('a hidden scan must not claim'); } }, { entry: 'bind' },
@@ -385,10 +638,10 @@ test('hiding during camera capture clears its native timer and ignores a late co
   const pending = page.onShow();
   assert.doesNotThrow(() => page.onHide()); resolve(bindingCode);
   await assert.doesNotReject(() => pending);
-  assert.deepEqual(timers.cleared, [0]); assert.equal(timers.active.size, 0);
+  assert.deepEqual(timers.cleared, []); assert.equal(timers.active.size, 0);
 });
 
-test('a fresh glasses press exits after missing device identity with native timers', async () => {
+test('Backspace exits after missing device identity with native timers', async () => {
   const timers = strictNativeTimers(); let time = 0, navigations = 0;
   const page = await loadAccount({ configured: () => true, session: () => null }, { entry: 'bind' },
     () => assert.fail('a missing device identity must not open the camera'), {
@@ -397,7 +650,7 @@ test('a fresh glasses press exits after missing device identity with native time
     });
   await page.onShow();
   time = 800;
-  const press = { code: 'GlobalHook', preventDefault() {} };
+  const press = { code: 'Backspace', preventDefault() {} };
   assert.doesNotThrow(() => page.onKeyDown(press));
   assert.doesNotThrow(() => page.onKeyUp(press));
   assert.equal(navigations, 1); assert.equal(page.data.busy, false);

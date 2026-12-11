@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { campaignStages, chapters, stageCount } from '../pages/index/catalog.js';
+import { campaignStages, campaignStageCount, campaignProgressLimit, chapters, stageCount } from '../pages/index/catalog.js';
 import { getChapterOrder, roundRandom } from '../pages/index/round-order.js';
 import { freshScore, scoreLoss, scoreWin } from '../pages/index/score-run.js';
 import { decodeCampaignProgress, encodeCampaignProgress, newCampaignProgress,
@@ -12,13 +12,28 @@ function wireProgress() {
   return encodeCampaignProgress({ ...progress, offset: 1, score: scoring.points, scoring });
 }
 
-test('the nineteen-stage campaign uses regular games from the existing sprint catalog', () => {
-  assert.equal(campaignStages.length, 19);
-  assert.equal(new Set(campaignStages.map(stage => stage.game.id)).size, 19);
-  for (const { game, chapter, tier, duration } of campaignStages) {
-    assert.ok(chapter.games.includes(game), game.id);
+test('the campaign has two sets of nineteen regular stages and two endless games', () => {
+  assert.equal(campaignStages.length, 40);
+  assert.equal(campaignStageCount, campaignStages.length);
+  assert.equal(campaignProgressLimit, campaignStageCount - 1);
+  assert.equal(campaignProgressLimit, 39);
+  assert.equal(new Set(campaignStages.map(stage => stage.game.id)).size, 40);
+  for (const { game, chapter, tier, duration } of campaignStages.slice(0, 19)) {
+    const original = chapter.games.find(candidate => candidate.id === game.id);
+    assert.ok(original, game.id);
+    for (const key of ['tap', 'step', 'timeout']) {
+      assert.equal(game[key], original[key], `${game.id} shares its ${key} rule with the chapter`);
+    }
+    assert.notEqual(game.draw, original.draw, 'campaign art stays separate from other difficulty tiers');
     assert.ok([0, 1, 2].includes(tier) && duration > 0, game.id);
   }
+  const finale = campaignStages[campaignProgressLimit];
+  assert.deepEqual(campaignStages.filter(stage => stage.game.endless).map(stage => stage.game.id), ['endless-descent', 'endless-flight']);
+  assert.equal(campaignStages[19].game.id, 'endless-descent');
+  assert.equal(finale.game.id, 'endless-flight');
+  assert.equal(finale.game.endless, true);
+  assert.equal(finale.duration, 1000, 'the endless game receives elapsed seconds');
+  assert.ok(!chapters.some(chapter => chapter.games.includes(finale.game)), 'the finale does not enter the sprint question pool');
   assert.equal(stageCount, 213);
 });
 
@@ -33,7 +48,7 @@ test('each campaign stage varies its starting state and reproduces it from the s
   }
 });
 
-test('the fixed campaign can save all offsets through completion for any legacy chapter order', () => {
+test('the campaign preserves nineteen-stage saves while the unlocked twentieth stage never advances them', () => {
   const seeds = [...Array.from({ length: 64 }, (_, index) => index), 20261209, 0xffffffff];
   const wireChapters = new Set();
   for (const seed of seeds) {
@@ -49,7 +64,7 @@ test('the fixed campaign can save all offsets through completion for any legacy 
       const scoring = scoreWin(scoreLoss(progress.scoring)).state;
       progress = { ...progress, score: scoring.points, offset: offset + 1, scoring };
     }
-    assert.equal(encodeCampaignProgress(progress), null, 'the terminal save cannot advance to stage twenty');
+    assert.equal(encodeCampaignProgress(progress), null, 'the legacy protocol cannot create an offset-20 save');
   }
   assert.deepEqual(wireChapters, new Set([0, 1]));
 });

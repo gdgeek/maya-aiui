@@ -1,0 +1,500 @@
+{
+  "schemaVersion": 1,
+  "id": "week-02",
+  "title": "码鸭夜市开张",
+  "theme": "从傍晚摆摊到深夜收摊，码鸭只想准时收工。",
+  "status": "campaign",
+  "finale": { "id": "endless-flight", "tier": 0, "duration": 1000 },
+  "games": [
+    {
+      "id": "w2-cart",
+      "precisionTip": "双箭头再亮就推，两推到旗",
+      "title": "把摊车推到旗子下",
+      "type": "cart-impulse",
+      "action": "推车！",
+      "prompt": "点一下推车，箭头再亮就再推",
+      "mechanic": "冲量、惯性与货物稳定",
+      "duration": 6200,
+      "params": {
+        "push": 340,
+        "drag": 500,
+        "safeSpeed": 530,
+        "finish": 290
+      },
+      "winLine": "车过去了，老板还在原地。",
+      "loseLine": "门槛没动，库存先下班了。",
+      "tip": "车还在冲时先等，看到白箭头再推。",
+      "guide": {
+        "goal": "把摊车和货一起送到右边的旗子下",
+        "steps": [
+          "车前有白箭头，点一下把车推出去",
+          "车慢下来，双箭头再亮时点第二下"
+        ],
+        "result": "摊车越过门槛，带着货到达终点。"
+      }
+    },
+    {
+      "id": "w2-cloth",
+      "precisionTip": "箭头一亮就抽，两下稳住杯子",
+      "title": "抽走桌布",
+      "type": "cloth-pull",
+      "action": "快抽！",
+      "prompt": "点一下抽布，等双箭头再亮再抽",
+      "mechanic": "桌布与杯子的差动摩擦",
+      "duration": 6200,
+      "params": {
+        "pull": 560,
+        "friction": 1050,
+        "exit": 265
+      },
+      "winLine": "杯子：刚才谁碰了我的工位？",
+      "loseLine": "桌布带着杯子一起辞职了。",
+      "tip": "白条填满，双箭头再亮时快抽第二下。",
+      "guide": {
+        "goal": "把桌布抽走，留下三个杯子",
+        "steps": [
+          "点一下，把桌布往右抽",
+          "白条填满，双箭头再亮时点第二下"
+        ],
+        "result": "布抽走了，三个杯子都留在桌上。"
+      }
+    },
+    {
+      "id": "w2-lantern",
+      "precisionTip": "一次扶在正中",
+      "title": "扶正灯笼",
+      "type": "lantern-damp",
+      "action": "扶住！",
+      "prompt": "灯笼摆到中线时点一下",
+      "mechanic": "摆锤角速度与反向冲量",
+      "duration": 6500,
+      "params": {
+        "stiffness": 95,
+        "damping": 1.4,
+        "kick": 6.2
+      },
+      "winLine": "灯笼停止摇摆，隔壁摊继续摇滚。",
+      "loseLine": "招牌改名：灯笼大摆锤。",
+      "tip": "等灯笼盖住中线再点，扶住后别再碰。",
+      "guide": {
+        "goal": "让晃动的灯笼停在正中间",
+        "steps": [
+          "灯笼摆到中间，盖住竖虚线时点一下"
+        ],
+        "result": "灯笼稳稳地垂在中间。"
+      }
+    },
+    {
+      "id": "w2-cap",
+      "precisionTip": "让瓶盖落在桶中央",
+      "title": "弹走瓶盖",
+      "type": "cap-ricochet",
+      "action": "弹！",
+      "prompt": "虚线折回桶里，点一下弹瓶盖",
+      "mechanic": "抛射与碰撞反射",
+      "duration": 6200,
+      "params": {
+        "gravity": 300,
+        "speed": 350,
+        "bucketX": 145,
+        "bucketWidth": 42,
+        "angleStart": -0.18,
+        "angleSpan": -0.5
+      },
+      "winLine": "瓶盖找到了自己的停车位。",
+      "loseLine": "隔壁摊收到一份飞盖外卖。",
+      "tip": "等反弹虚线落进桶，桶口亮时点一下。",
+      "guide": {
+        "goal": "让瓶盖撞上斜板，再弹进桶里",
+        "steps": [
+          "看虚线碰板折回，桶口亮起时点一下"
+        ],
+        "result": "瓶盖碰到斜板，弹回来落进桶里。"
+      }
+    },
+    {
+      "id": "w2-grill",
+      "precisionTip": "只翻一次，刚熟就翻",
+      "title": "烤熟两面",
+      "type": "grill-flip",
+      "action": "翻面！",
+      "prompt": "第一面打勾就点一下翻面",
+      "mechanic": "两面独立累计受热",
+      "duration": 6500,
+      "params": {
+        "heatRate": 2.6,
+        "ready": 0.86,
+        "burn": 1.45
+      },
+      "winLine": "两面都熟，只有老板还很生。",
+      "loseLine": "菜单新增：炭烤炭。",
+      "tip": "等第一面出现勾再翻，第二面让它自己烤熟。",
+      "guide": {
+        "goal": "把烤串两面都烤熟",
+        "steps": [
+          "左边第一格出现勾，点一下翻面，然后等另一面烤熟"
+        ],
+        "result": "两面都打勾，烤串刚好熟。"
+      }
+    },
+    {
+      "id": "w2-dough",
+      "precisionTip": "右端星光亮时，只回头一次",
+      "title": "擀平面团",
+      "type": "dough-roll",
+      "action": "擀回去！",
+      "prompt": "等擀面杖走到最右边，点一下回头",
+      "mechanic": "空间厚度与往返覆盖",
+      "duration": 6800,
+      "params": {
+        "speed": 820,
+        "pressRate": 6.06,
+        "minThickness": 0.2,
+        "maxThickness": 0.64,
+        "holeThickness": 0.08
+      },
+      "winLine": "面皮终于不分高低贵贱。",
+      "loseLine": "这张饼自带天窗。",
+      "tip": "到右端再掉头，整张面皮都要擀到。",
+      "guide": {
+        "goal": "把整张面皮擀平",
+        "steps": [
+          "擀面杖走到最右端时点一下，让它往回擀"
+        ],
+        "result": "擀面杖滚回来，整张面皮一样薄。"
+      }
+    },
+    {
+      "id": "w2-rice",
+      "precisionTip": "两刀都切在缝中央",
+      "title": "切开年糕",
+      "type": "rice-cut",
+      "action": "沿缝切！",
+      "prompt": "刀尖对准虚线，点一下切开",
+      "mechanic": "几何切割与连接断开",
+      "duration": 6200,
+      "params": {
+        "tolerance": 16
+      },
+      "winLine": "年糕同意分开结账。",
+      "loseLine": "年糕还想再分开一点。",
+      "tip": "两条虚线各切一次，别切到年糕的脸。",
+      "guide": {
+        "goal": "沿两条缝把年糕切成三块",
+        "steps": [
+          "刀尖对准先经过的虚线，点一下切开",
+          "移到另一条虚线，再点一下"
+        ],
+        "result": "三块年糕分开了，每张脸都完好。"
+      }
+    },
+    {
+      "id": "w2-pan",
+      "precisionTip": "只刷两次就擦净",
+      "title": "刷掉锅巴",
+      "type": "pan-scrub",
+      "action": "刷干净！",
+      "prompt": "点一下压下刷子，擦掉所有黑斑",
+      "mechanic": "接触轨迹与污渍面积消除",
+      "duration": 6500,
+      "params": {
+        "stroke": 0.21,
+        "radius": 19
+      },
+      "winLine": "锅洗白了，老板没有。",
+      "loseLine": "这口黑锅还得接着背。",
+      "tip": "刷子会自己抬起。还有黑斑时，再点一下补刷。",
+      "guide": {
+        "goal": "刷掉锅底所有黑斑",
+        "steps": [
+          "看刷子移动方向，靠近第一团黑斑就点",
+          "刷子抬起后，靠近剩下的黑斑再点"
+        ],
+        "result": "锅底的黑斑全部变成闪光。"
+      }
+    },
+    {
+      "id": "w2-straw",
+      "precisionTip": "三推以内，回弹后趁双箭头推",
+      "title": "推出珍珠",
+      "type": "straw-clear",
+      "action": "戳出去！",
+      "prompt": "点一下推珍珠，推杆退回再点",
+      "mechanic": "推杆撞击珍珠，珍珠滚进杯子",
+      "duration": 6200,
+      "params": {
+        "impulse": 6
+      },
+      "winLine": "珍珠终于通过了入职通道。",
+      "loseLine": "珍珠决定住在吸管里。",
+      "tip": "等推杆退回，再把珍珠推进杯子。",
+      "guide": {
+        "goal": "把吸管里的珍珠推到右边杯子里",
+        "steps": [
+          "点一下，让左边的推杆撞向珍珠",
+          "珍珠还在管里，双箭头向右时再推"
+        ],
+        "result": "珍珠从吸管右端滚进杯子。"
+      }
+    },
+    {
+      "id": "w2-bag",
+      "precisionTip": "三口吹开，末次短线在框内",
+      "title": "吹开纸袋",
+      "type": "bag-inflate",
+      "action": "吹鼓它！",
+      "prompt": "点一下吹一口，别把袋子吹破",
+      "mechanic": "吹气撑开袋口，太急会吹破",
+      "duration": 6500,
+      "params": {
+        "puff": 0.36,
+        "leak": 0.11
+      },
+      "winLine": "袋子张嘴了，但没说谢谢。",
+      "loseLine": "一份外卖，打包成了空气。",
+      "tip": "分开吹几口。袋子鼓起来后，等袋口张开。",
+      "guide": {
+        "goal": "把瘪纸袋吹鼓，让袋口张开",
+        "steps": [
+          "点一下，往袋子里吹一口气",
+          "袋子开始鼓起来，再点一下吹第二口",
+          "等气压短线进入白框，再吹第三口"
+        ],
+        "result": "纸袋鼓起来，袋口张开了。"
+      }
+    },
+    {
+      "id": "w2-bowls",
+      "precisionTip": "两只碗都落在碗心",
+      "title": "叠好两只碗",
+      "type": "bowl-stack",
+      "action": "叠上去！",
+      "prompt": "虚线指向碗心就放，叠两只",
+      "mechanic": "自由落体、支撑区与重心",
+      "duration": 7000,
+      "params": {
+        "amplitude": 69
+      },
+      "winLine": "纸碗升职为夜市地标。",
+      "loseLine": "地标申请改建成平房。",
+      "tip": "碗落下时还会往前飘，提前一点放手。",
+      "guide": {
+        "goal": "把两只移动的碗叠到下面的碗上",
+        "steps": [
+          "看虚线落点，指向下方碗心就点一下",
+          "等第一只落稳，新碗快对齐时再点一下"
+        ],
+        "result": "两只碗顺着原来的方向飘落，三只碗叠稳了。"
+      }
+    },
+    {
+      "id": "w2-rain",
+      "precisionTip": "只掉头两次，用伞中部接",
+      "title": "给炭火撑伞",
+      "type": "rain-shield",
+      "action": "挡住雨！",
+      "prompt": "点一下让伞掉头，去云下面接雨",
+      "mechanic": "移动遮挡与雨滴空间碰撞",
+      "duration": 7000,
+      "params": {
+        "mirror": true,
+        "halfWidth": 37,
+        "speed": 240
+      },
+      "winLine": "炭火保住了，码鸭全湿了。",
+      "loseLine": "今晚只卖凉拌。",
+      "tip": "实心云先下雨，空心云是下一滴。接住就转向。",
+      "guide": {
+        "goal": "用伞挡住三滴雨，保护下面的炭火",
+        "steps": [
+          "接住实心云的雨，点一下转向空心云",
+          "接住第二滴雨，再点一下转回去"
+        ],
+        "result": "三滴雨都被伞挡住，炭火还亮着。"
+      }
+    },
+    {
+      "id": "w2-queue",
+      "precisionTip": "门一空就放下一位",
+      "title": "叫号放人",
+      "type": "queue-release",
+      "action": "放人！",
+      "prompt": "门口空了就点，放三位客人过去",
+      "mechanic": "让三位客人依次穿过窄门",
+      "duration": 6500,
+      "params": {
+        "customers": 3,
+        "walkSpeed": 320,
+        "safeGap": 48
+      },
+      "winLine": "每位客人都保住了自己的脚。",
+      "loseLine": "排队升级为叠叠乐。",
+      "tip": "背包客慢，头带客快。门口箭头回来再放下一位。",
+      "guide": {
+        "goal": "让三位客人一个接一个穿过门",
+        "steps": [
+          "门里有箭头，点一下放第一位",
+          "门上的白线走满，箭头回来，点一下放第二位",
+          "门里再次出现箭头，点一下放最后一位"
+        ],
+        "result": "三位客人都通过窄门，没人挤在门口。"
+      }
+    },
+    {
+      "id": "w2-bubble",
+      "precisionTip": "第一趟一把刮出去",
+      "title": "刮走气泡",
+      "type": "bubble-squeegee",
+      "action": "刮出去！",
+      "prompt": "刮板靠近气泡左边时点",
+      "mechanic": "刮板推动气泡滑出贴膜",
+      "duration": 6500,
+      "params": {
+        "sweeps": 2,
+        "contact": 38,
+        "pushSpeed": 410,
+        "friction": 1.35
+      },
+      "winLine": "气泡搬走了，招牌终于平了。",
+      "loseLine": "招牌偷偷养了一颗珍珠。",
+      "tip": "箭头亮时推。第一趟错过了，还有第二趟。",
+      "guide": {
+        "goal": "把气泡从右边的缺口刮出去",
+        "steps": [
+          "刮板从左边靠近气泡时，点一下往右推"
+        ],
+        "result": "气泡滑出缺口，贴膜平了。"
+      }
+    },
+    {
+      "id": "w2-receipt",
+      "precisionTip": "三次收完，尽量等双箭头",
+      "title": "收回小票",
+      "type": "receipt-reel",
+      "action": "收绳！",
+      "prompt": "点一下收一截，绕开钩子",
+      "mechanic": "分段收绳，避开挂钩",
+      "duration": 6800,
+      "params": {
+        "length": 158,
+        "pullLength": 46,
+        "pullSpeed": 460,
+        "baseAngle": 0.19,
+        "swing": 0.15,
+        "hookX": 164,
+        "hookY": 44,
+        "hookRadius": 10
+      },
+      "winLine": "小票回来了，报销还得等。",
+      "loseLine": "发票已挂在天边。",
+      "tip": "看虚线，小票会沿线收回来。等它绕开钩子再点。",
+      "guide": {
+        "goal": "把小票拉回左边，别挂到钩子上",
+        "steps": [
+          "点一下收一截绳，让小票靠近钩子",
+          "等虚线绕过钩子、出现双箭头再收",
+          "小票越过钩子后，再点一下拉回来"
+        ],
+        "result": "小票绕过钩子，回到左边。"
+      }
+    },
+    {
+      "id": "w2-shim",
+      "precisionTip": "板头落在白台中央",
+      "title": "搭桥过沟",
+      "type": "plank-bridge",
+      "action": "放倒！",
+      "prompt": "木板够到对岸时点一下",
+      "mechanic": "竖板逐渐伸长，放倒后搭住对岸",
+      "duration": 6500,
+      "params": {
+        "reach": 122,
+        "width": 60
+      },
+      "winLine": "桥通了，外卖也通了。",
+      "loseLine": "今晚改送水上外卖。",
+      "tip": "看虚线落点，让板头搭在对岸的白台上。",
+      "guide": {
+        "goal": "放倒木板，让板头搭在对岸白台上",
+        "steps": [
+          "看木板右边的虚线，末端落在白台上时点一下"
+        ],
+        "result": "木板横跨水沟，板头稳稳搭在白台上。"
+      }
+    },
+    {
+      "id": "w2-carton",
+      "precisionTip": "猫跳到最远时盖箱",
+      "title": "别把猫装箱",
+      "type": "cat-carton",
+      "action": "盖箱！",
+      "prompt": "等猫跳出去，点一下盖箱",
+      "mechanic": "趁猫跳出纸箱合上箱盖",
+      "duration": 6500,
+      "params": {
+        "period": 0.61
+      },
+      "winLine": "猫拒绝包邮。",
+      "loseLine": "箱里传来一声喵。",
+      "tip": "等猫的尾巴也离开箱口再盖。",
+      "guide": {
+        "goal": "等猫跳出纸箱，再把盖子合上",
+        "steps": [
+          "看到整只猫都跳到箱子外面，点一下合盖"
+        ],
+        "result": "纸箱盖好了，猫留在外面。"
+      }
+    },
+    {
+      "id": "w2-label",
+      "precisionTip": "两边双箭头各扇一次",
+      "title": "扇灭两根蜡烛",
+      "type": "fan-candles",
+      "action": "扇灭！",
+      "prompt": "扇子朝哪边，点一下就往哪边吹",
+      "mechanic": "转动扇子，向左右分别送风灭烛",
+      "duration": 6500,
+      "params": {
+        "period": 0.62
+      },
+      "winLine": "夜市熄灯，月亮接班。",
+      "loseLine": "还有蜡烛在加班。",
+      "tip": "左右各扇一次，看看哪根还在冒火。",
+      "guide": {
+        "goal": "用扇子把两边的蜡烛都扇灭",
+        "steps": [
+          "扇子朝向一根蜡烛时，点一下扇风",
+          "等扇子转向还亮着的那根，再点一下"
+        ],
+        "result": "两根蜡烛的火苗都灭了。"
+      }
+    },
+    {
+      "id": "w2-mosquito",
+      "precisionTip": "空心圆正中亮点时拍",
+      "title": "拍到蚊子",
+      "type": "delayed-swat",
+      "action": "拍！",
+      "prompt": "看空心影子，飞到拍子下就点",
+      "mechanic": "看飞行方向，提前落拍",
+      "duration": 6200,
+      "params": {
+        "amplitude": 87,
+        "frequency": 10,
+        "delay": 0.065,
+        "targetX": 222,
+        "radius": 27
+      },
+      "winLine": "最后一位客人终于停止嗡嗡。",
+      "loseLine": "蚊子给本摊打了五星好吸。",
+      "tip": "拍子落下要一点时间，空心影子是蚊子那时的位置。",
+      "guide": {
+        "goal": "让拍子落下时正好拍中蚊子",
+        "steps": [
+          "空心圆表示蚊子接下来会飞到哪。圆进入拍子下方的虚线之间就点一下"
+        ],
+        "result": "拍子落下，正好拍中飞过来的蚊子。"
+      }
+    }
+  ]
+}

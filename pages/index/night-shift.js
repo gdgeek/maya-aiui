@@ -303,20 +303,37 @@ const lampBlanket = {
     polyline(ctx, BRIGHT, 4, 289, 22, 289, 41);
     polyline(ctx, BRIGHT, 4, 289, 49, 289, 51);
   },
-  tap(progress, state) {
+  tap(progress, state, receipt) {
     const period = clockPeriod(progress, state.phaseStarts);
-    if (state.practice && period < state.completed) return null;
+    if (state.practice && period < state.completed) {
+      if (state.blanketGap) {
+        state.waitTapAt = progress;
+        if (receipt) receipt.ignored = true;
+      }
+      return null;
+    }
     if (period !== state.completed || state.covered === state.needsBlanket[period]) {
       return 'lose';
     }
 
     state.covered = !state.covered;
     state.completed++;
+    if (state.blanketGap) {
+      state.changedAt = progress;
+      state.waitTapAt = null;
+      // Keep the entire first window. A quick change can bring the next
+      // sky forward, but never make an already valid second touch late.
+      if (state.completed === 1) state.phaseStarts = [state.phaseStarts[0], nextSky(progress,state)];
+    }
     return state.completed === state.phaseStarts.length ? 'win' : null;
   },
   timeout(state) {
     return state.completed === state.phaseStarts.length;
   },
 };
+
+export function nextSky(firstTap,state) {
+  return Math.min(state.phaseStarts[1],firstTap+state.blanketGap);
+}
 
 export const nightShift = [billPop, lampBlanket];

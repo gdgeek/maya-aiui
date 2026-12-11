@@ -95,7 +95,11 @@ async function loadHelpGame({ bound = true, height = 200, CanvasType, asyncView 
   page.visible = true;
   page.startupIntro.finished = true;
   await page.onReady();
-  await page.startSprint(time);
+  if (bound) await page.startSprint(time);
+  else {
+    page.startCampaign(time);
+    while (page.phase === 'story') page.update(time = page.phaseAt + page.scene.ms);
+  }
   function commitNextView() {
     const commit = viewCommits.shift();
     if (commit) commit();
@@ -142,7 +146,7 @@ test('help draws the actual current game at a frozen progress using a separate s
   page.phaseAt = 1000;
   page.duration = 2000;
   const liveState = page.roundState;
-  const originalState = JSON.parse(JSON.stringify(liveState));
+  const originalState = structuredClone(liveState);
   const title = page.game.title, prompt = page.data.prompt;
   const draws = observeDraw(page, canvasCalls);
   canvasCalls.length = 0;
@@ -266,7 +270,17 @@ test('opening and repainting help never runs gameplay events, and single-click r
   page.onUnload();
 });
 
-test('help exposes two small return hints and no large action for bound and unbound players', async t => {
+function assertCampaignPause(page, commands) {
+  const cue = page.helpReturn.phase === 'cue';
+  const text = commands.filter(c => c.method === 'fillText').map(c => c.args);
+  assert.deepEqual(text.map(row => row[0]), cue
+    ? ['单击继续·双击看精准·长按回首页', '信封变白，点一下寄月牙']
+    : ['单击继续·双击看规则·长按回首页', page.game.hint(0.25, page.roundState)]);
+  assert.equal(text[0][1], text[1][1], 'controls and cue share the board center');
+  assert.ok(text[0][2] >= 8 && text[1][2] - text[0][2] >= 17 && text[1][2] < 50);
+}
+
+test('help keeps campaign controls on one line and sprint hints separate without a large action', async t => {
   for (const bound of [false, true]) {
     await t.test(bound ? 'bound' : 'unbound', async () => {
       const { page, content, canvasCalls, canvasIds } = await loadHelpGame({ bound, height: 150 });
@@ -276,7 +290,7 @@ test('help exposes two small return hints and no large action for bound and unbo
       assert.equal(page.data.right, '长按回开始页');
       assert.equal(page.data.action, '');
       assert.equal(page.data.showBinding, false);
-      assert.equal(page.data.showScreenFrame, true);
+      assert.equal(page.data.showScreenFrame, bound);
       assert.equal(page.data.playerNickname, bound ? '玩法图玩家' : '');
       const stageCanvas = content.match(/<canvas\b[^>]*id="repair-board"[^>]*>/)?.[0];
       assert.ok(stageCanvas, 'the top text and game share one native stage canvas');
@@ -285,10 +299,13 @@ test('help exposes two small return hints and no large action for bound and unbo
       assert.doesNotMatch(content, /<canvas\b[^>]*id="repair-hud"/);
       assert.deepEqual(canvasIds, ['repair-board']);
       assert.equal(page.data.headerWidth, 344);
-      assert.equal(page.data.headerHeight, 78, 'the first hint has a reserved row even without a nickname');
-      const drawnHints = canvasCalls.filter(call => call.method === 'fillText').map(call => call.args[0]);
-      assert.ok(drawnHints.includes('单击继续本局'));
-      assert.ok(drawnHints.includes('长按回开始页'));
+      assert.equal(page.data.headerHeight, bound ? 78 : 61);
+      if (!bound) assertCampaignPause(page, canvasCalls);
+      else {
+        const drawnHints = canvasCalls.filter(call => call.method === 'fillText').map(call => call.args[0]);
+        assert.ok(drawnHints.includes('单击继续本局'));
+        assert.ok(drawnHints.includes('长按回开始页'));
+      }
       assert.equal(canvasCalls.filter(call => call.method === 'flush').length, 1,
         'HUD and game are submitted atomically in one frame');
       for (const method of ['setTransform', 'save', 'restore', 'translate', 'scale']) {
@@ -298,10 +315,13 @@ test('help exposes two small return hints and no large action for bound and unbo
         'the shared canvas does not retain a board-only clip that could erase the next frame HUD');
       const pixels = (style, name) => Number(style.match(new RegExp(`${name}:([0-9]+)px`))[1]);
       const top = pixels(page.data.topInset, 'padding-top'), boardHeight = pixels(page.data.boardSize, 'height');
-      assert.ok(top + 17 + 17 + 24 + 20 + boardHeight <= 150, 'both hints have reserved header height in the native viewport');
-      const frameTop = pixels(page.data.screenFrameSize, 'top');
-      assert.ok(frameTop >= 0 && frameTop + pixels(page.data.screenFrameSize, 'height') <= 150,
-        'the white help frame stays visible even when the extra hint row is shown without a nickname');
+      assert.ok(top + page.data.headerHeight + boardHeight <= 150);
+      assert.ok(page.data.stageCanvasHeight <= 150);
+      if (bound) {
+        const frameTop = pixels(page.data.screenFrameSize, 'top');
+        assert.ok(frameTop >= 0 && frameTop + pixels(page.data.screenFrameSize, 'height') <= 150,
+          'the sprint help frame stays inside the viewport');
+      }
       page.onUnload();
     });
   }
@@ -383,7 +403,7 @@ test('non-game phases use general help rather than drawing a stale round, then c
   assert.equal(page.phase, 'ready');
   assert.equal(page.data.helpSingleHint, '');
   assert.equal(page.data.playerNickname, '玩法图玩家');
-  assert.equal(page.data.action, '冲分模式');
+  assert.equal(page.data.secondaryAction, 'challenge');
   page.onUnload();
 });
 
@@ -411,7 +431,7 @@ test('a native Canvas buffer composes the real game and HUD offscreen before one
     assert.equal(draws.at(-1).state, page.roundState);
     const finishedGame = offscreenCalls.findIndex(call => call.method === 'gameDrawComplete');
     assert.ok(offscreenCalls.some((call, index) => index > finishedGame
-      && call.method === 'fillText' && call.args[0] === page.data.title), 'the HUD follows the game in the same composed image');
+      && call.method === 'fillText' && call.args[0] === '信封变白，轻点镜腿'), 'the HUD follows the game in the same composed image');
     assert.equal(offscreenCalls.filter(call => call.method === 'flush').length, 0);
     assert.deepEqual(canvasCalls.filter(call => call.method !== 'set').map(call => call.method),
       ['setTransform', 'drawImage', 'flush']);
@@ -443,7 +463,7 @@ test('without the native Canvas constructor the real game and HUD still share on
   assert.equal(canvasCalls.some(call => call.method === 'drawImage'), false);
   const finishedGame = canvasCalls.findIndex(call => call.method === 'gameDrawComplete');
   assert.ok(canvasCalls.some((call, index) => index > finishedGame
-    && call.method === 'fillText' && call.args[0] === page.data.title));
+    && call.method === 'fillText' && call.args[0] === '信封变白，轻点镜腿'));
   assert.equal(canvasCalls.filter(call => call.method === 'flush').length, 1);
   page.onUnload();
 });
@@ -460,7 +480,7 @@ test('help waits for native view commits before drawing its frozen diagram and b
         page.duration = 2000;
         page.paint(1400);
         const liveState = page.roundState;
-        const beforeState = JSON.parse(JSON.stringify(liveState));
+        const beforeState = structuredClone(liveState);
         const title = page.game.title, prompt = page.data.prompt;
         const draws = observeDraw(page);
         page.update = () => assert.fail('help view commits must never advance gameplay');
@@ -479,13 +499,16 @@ test('help waits for native view commits before drawing its frozen diagram and b
         assert.equal(draws[0].progress, 0.25);
         assert.notEqual(draws[0].state, liveState);
         assert.deepEqual(liveState, beforeState);
-        const text = surface.commands.filter(command => command.method === 'fillText');
-        assert.ok(text.some(command => command.args[0] === title));
-        assert.ok(text.some(command => command.args[0] === prompt));
-        const single = text.find(command => command.args[0] === '单击继续本局');
-        const back = text.find(command => command.args[0] === '长按回开始页');
-        assert.ok(single && back, 'both help actions are present in the submitted native frame');
-        assert.ok(single.args[2] < back.args[2], 'the two actions occupy separate rows');
+        if (!bound) assertCampaignPause(page, surface.commands);
+        else {
+          const text = surface.commands.filter(command => command.method === 'fillText');
+          assert.ok(text.some(command => command.args[0] === title));
+          assert.ok(text.some(command => command.args[0] === prompt));
+          const single = text.find(command => command.args[0] === '单击继续本局');
+          const back = text.find(command => command.args[0] === '长按回开始页');
+          assert.ok(single && back, 'both help actions are present in the submitted native frame');
+          assert.ok(single.args[2] < back.args[2], 'the two actions occupy separate rows');
+        }
         assert.ok(surface.commands.some(command => command.method === 'arc'), 'the actual moon diagram survives the view commit');
         assert.ok(Number.isInteger(page.frame), 'help schedules rendering without advancing gameplay');
         page.onUnload();
@@ -502,7 +525,7 @@ test('returning from the background redraws help after the new native view commi
   page.phaseAt = 1000;
   page.duration = 2000;
   const draws = observeDraw(page);
-  const liveState = JSON.parse(JSON.stringify(page.roundState));
+  const liveState = structuredClone(page.roundState);
   page.showHelp(1500);
   commitAllViews();
   assert.equal(draws.length, 1);
@@ -520,8 +543,7 @@ test('returning from the background redraws help after the new native view commi
   renderNextFrame(5050);
   assert.equal(page.phase, 'help');
   assert.ok(surface.presentations > initialSubmissions);
-  assert.ok(surface.commands.some(command => command.method === 'fillText' && command.args[0] === '单击继续本局'));
-  assert.ok(surface.commands.some(command => command.method === 'fillText' && command.args[0] === '长按回开始页'));
+  assertCampaignPause(page, surface.commands);
   assert.ok(draws.every(draw => draw.progress === 0.25));
   assert.deepEqual(page.roundState, liveState);
   page.onUnload();
@@ -539,7 +561,7 @@ test('help rendering restores a frame erased after the commit callback while kee
     tap() { assert.fail('help frames must not answer the live game'); },
     failed() { assert.fail('help frames must not evaluate failure'); },
     timeout() { assert.fail('help frames must not settle a timeout'); } };
-  const liveState = JSON.parse(JSON.stringify(page.roundState));
+  const liveState = structuredClone(page.roundState);
   const scoring = { ...page.scoring };
   const lives = page.lives, roundIndex = page.roundIndex;
   const draws = observeDraw(page);
@@ -563,10 +585,7 @@ test('help rendering restores a frame erased after the commit callback while kee
     assert.deepEqual(page.scoring, scoring);
     assert.equal(page.lives, lives);
     assert.equal(page.roundIndex, roundIndex);
-    const text = surface.commands.filter(command => command.method === 'fillText').map(command => command.args[0]);
-    assert.ok(text.includes(page.game.title));
-    assert.ok(text.includes('单击继续本局'));
-    assert.ok(text.includes('长按回开始页'));
+    assertCampaignPause(page, surface.commands);
     assert.ok(surface.commands.some(command => command.method === 'arc'));
     assert.ok(Number.isInteger(page.frame), 'the next frozen help frame is still scheduled');
   }
@@ -606,7 +625,7 @@ test('a late weekly rank update redraws paused help after the native commit with
   page.phase = 'playing';
   page.phaseAt = 1000;
   page.duration = 2000;
-  const liveState = JSON.parse(JSON.stringify(page.roundState));
+  const liveState = structuredClone(page.roundState);
   const draws = observeDraw(page);
   page.showHelp(1500);
   commitAllViews();

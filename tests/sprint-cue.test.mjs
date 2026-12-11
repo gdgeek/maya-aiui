@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createSprintCueState, sprintCueDuration } from '../pages/index/sprint-cue.js';
-import { campaignStages, chapters } from '../pages/index/catalog.js';
-import { sprint, sprintProfile } from '../pages/index/sprint.js';
+import { campaignStages } from '../pages/index/campaign-route.js';
+import { sprint } from '../pages/index/sprint.js';
+import { getSprintBlock, sprintBlockProfile } from '../pages/index/sprint-course.js';
 import { freshScore } from '../pages/index/score-run.js';
-import { sprintPracticeGames } from '../pages/index/sprint-lessons.js';
 
 const profile = tier => ({ tier, difficulty: tier / 2, duration: 4500 });
 
@@ -28,13 +28,8 @@ test('legacy timing games share catalog mechanisms instead of extending every re
 
 test('opening keeps its timing ramp and gives the judgment and two-tap lessons longer cues', () => {
   const state = createSprintCueState();
-  assert.deepEqual(sprint.rounds.slice(0, 4).map((game, index) =>
-    sprintCueDuration(state, 0, index, game, sprintProfile(index, false))), [700, 650, 600, 550]);
-  const lampIndex = sprint.games.findIndex(game => game.id === 'lamp-blanket');
-  const judgmentIndex = sprint.games.findIndex(game => game.type === 'strange-seal');
-  assert.ok(lampIndex >= 0 && judgmentIndex >= 0);
-  assert.equal(sprintCueDuration(state, 0, lampIndex, sprint.games[lampIndex], sprintProfile(lampIndex, false)), 750);
-  assert.equal(sprintCueDuration(state, 0, judgmentIndex, sprint.games[judgmentIndex], sprintProfile(judgmentIndex, false)), 750);
+  assert.deepEqual(sprint.stages.slice(0, 4).map((stage, index) =>
+    sprintCueDuration(state, 0, index, stage.game, sprintBlockProfile(0, stage))), [700, 750, 600, 750]);
 });
 
 test('a repeated prepare preserves the current learning cue and a new run forgets prior mechanisms', () => {
@@ -47,34 +42,18 @@ test('a repeated prepare preserves the current learning cue and a new run forget
   assert.equal(sprintCueDuration(createSprintCueState(), 1, 0, game, profile(0)), 750);
 });
 
-test('real mixed practice distinguishes catch, dial and pair while repeated chains share a cue', () => {
-  const chapter = chapters.find(chapter => chapter.id === 'mixed');
-  const practice = sprintPracticeGames(chapter, 0, new Set(), () => 0.5);
-  const beginner = profile(0);
-  assert.deepEqual(practice.map(game => game.mechanism(beginner)), ['catch', 'dial', 'pair']);
+test('new campaign variants get a fresh cue even with identical engine tier parameters', () => {
   const state = createSprintCueState();
-  let slot = 0;
-  for (const game of practice) {
-    assert.equal(sprintCueDuration(state, 1, slot++, game, beginner), 750, game.title);
-    const sameChain = chapter.games.find(other => other !== game && other.mechanism(beginner) === game.mechanism(beginner));
-    assert.ok(sameChain, `another skin for ${game.mechanism(beginner)}`);
-    assert.equal(sprintCueDuration(state, 1, slot++, sameChain, beginner), 360, sameChain.title);
+  const forms = campaignStages.filter(({ game }) => game.id === 'w2-lantern');
+  assert.equal(forms.length, 3);
+  forms.forEach((stage, index) => {
+    assert.equal(stage.tier, 0);
+    assert.equal(sprintCueDuration(state, index + 1, 0, stage.game, sprintBlockProfile(index + 1, stage)), 750);
+    assert.equal(sprintCueDuration(state, index + 1, 1, stage.game, sprintBlockProfile(index + 1, stage)), 360);
+  });
+  for (const stage of campaignStages.filter(({ game }) => game.campaignMotor)) {
+    assert.equal(sprintCueDuration(state, 1, 11, stage.game, sprintBlockProfile(1, stage)), 1200);
   }
-  assert.equal(sprintCueDuration(state, 1, 11, chapter.boss, beginner), 750, 'boss gets its own reading time after all three relay lessons');
-});
-
-test('sequence metadata follows the active tier and boss identity takes priority over a shared chain', () => {
-  const chapter = chapters.find(chapter => chapter.id === 'mixed');
-  const game = chapter.games[0];
-  assert.deepEqual([0, 1, 2].map(tier => game.mechanism(profile(tier))),
-    ['catch', 'catch>judge', 'catch>judge>pair']);
-  assert.deepEqual([0, 1, 2].map(tier => chapter.boss.mechanism(profile(tier))),
-    ['catch>dial', 'catch>dial>pair', 'catch>dial>pair']);
-  const state = createSprintCueState();
-  const ordinary = { ...chapter.boss, id: 'ordinary-same-chain' };
-  assert.equal(sprintCueDuration(state, 1, 0, ordinary, profile(0)), 750);
-  assert.equal(sprintCueDuration(state, 1, 1, { ...ordinary, id: 'another-same-chain' }, profile(0)), 360);
-  assert.equal(sprintCueDuration(state, 1, 11, chapter.boss, profile(0)), 750);
 });
 
 async function loadGame() {
@@ -82,10 +61,12 @@ async function loadGame() {
   const script = (await readFile(file, 'utf8')).match(/<script setup>([\s\S]*?)<\/script>/)[1];
   const names = [], values = [], entries = new Map();
   let time = 100;
-  const client = { session: () => null, storedSession: () => null, configured: () => false, lockLinkedSession() {} };
+  const current = { accessToken: 'mechanism-test-token', deviceBound: true,
+    user: { id: 'mechanism-player', phoneVerified: true } };
+  const client = { session: () => current, storedSession: () => current, configured: () => false, lockLinkedSession() {} };
   const music = Object.fromEntries(['setTrack', 'resume', 'pause', 'unlock', 'destroy', 'setSpeaking'].map(name => [name, () => {}]));
   const announcer = { cancel() {}, destroy() {}, say: async () => true };
-  const scores = { reset() {}, active: () => null, finish: async () => null };
+  const scores = { reset() {}, active: () => null, beginPrepared: () => false, finish: async () => null };
   for (const match of script.matchAll(/import\s+\{([^}]+)\}\s+from\s+['"]([^'"]+)['"];?/g)) {
     const module = await import(new URL(match[2], file));
     for (const name of match[1].split(',').map(value => value.trim())) {
@@ -111,12 +92,8 @@ test('real sprint preparation remembers mechanisms through help and background, 
   await page.startSprint(100);
   const firstRun = page.sprintCue;
   assert.equal(page.cueDuration, 700);
-  const sports = chapters.find(chapter => chapter.id === 'sports');
-  page.sprintBlockIndex = 1;
-  page.chapter = sports;
-  page.order = [sports.games[0], sports.games[3]];
-  page.roundIndex = 0;
-  page.prepareRound(200);
+  page.sprintSeed = 0;
+  page.enterSprintBlock(1, 200);
   assert.equal(page.cueDuration, 750);
   const seen = new Set(page.sprintCue.seen);
   page.showHelp(250);
@@ -132,13 +109,35 @@ test('real sprint preparation remembers mechanisms through help and background, 
   assert.deepEqual(page.sprintCue.seen, seen);
   page.prepareRound(1900);
   assert.equal(page.cueDuration, 750, 'same-slot re-preparation retains the learning cue');
-  page.roundIndex = 1;
-  page.prepareRound(2000);
-  assert.equal(page.cueDuration, 360, 'another skin of the learned jump needs no extra reading time');
   await page.startSprint(2100);
   assert.notEqual(page.sprintCue, firstRun);
   assert.equal(page.sprintCue.seen.size, 1);
   assert.equal(page.cueDuration, 700);
+});
+
+test('the challenge shows all three campaign difficulties and plays the shared memory melody', async () => {
+  const { page } = await loadGame();
+  await page.startSprint(100);
+  page.sprintSeed = 0;
+  const played = [];
+  page.playTone = tone => played.push(tone);
+  for (const difficulty of [0, 1, 2]) {
+    const blocks = Array.from({ length: 11 }, (_, index) => getSprintBlock(index, page.sprintSeed));
+    const matches = stage => stage.game.id === 'iq-03' && stage.difficulty === difficulty;
+    const blockIndex = blocks.findIndex(block => block.stages.some(matches));
+    assert.ok(blockIndex >= 0);
+    page.enterSprintBlock(blockIndex, 200);
+    page.roundIndex = page.chapter.stages.findIndex(matches);
+    page.prepareRound(200);
+    assert.match(page.data.left, new RegExp((difficulty + 1) + '档$'));
+    const { expected, reveal } = page.roundState;
+    played.length = 0;
+    page.update(200 + page.cueDuration);
+    for (let i = 1; i < expected.length; i++) {
+      page.update(page.phaseAt + reveal * page.duration * (i + 0.5) / expected.length);
+    }
+    assert.deepEqual(played.filter(tone => tone === 'high' || tone === 'low'), expected.map(high => high ? 'high' : 'low'));
+  }
 });
 
 test('campaign preparation gives each different rule time to read without using sprint learning cues', async () => {
@@ -148,9 +147,9 @@ test('campaign preparation gives each different rule time to read without using 
   page.lives = 4;
   page.campaignStage = campaignStages[0];
   page.prepareRound(100);
-  assert.equal(page.cueDuration, 520);
+  assert.equal(page.cueDuration, 1500);
   page.campaignStage = campaignStages[1];
   page.prepareRound(200);
-  assert.equal(page.cueDuration, 520);
+  assert.equal(page.cueDuration, 1500);
   assert.equal(page.sprintCue, undefined);
 });

@@ -19,6 +19,7 @@ export function createSprintCueState() {
 }
 
 export function sprintCueDuration(state, blockIndex, roundIndex, game, profile) {
+  if (game.campaignMotor) return 1200;
   const slot = `${blockIndex}:${roundIndex}:${game.id}`;
   // A repeated preparation of this round must not consume its learning cue.
   if (state.slot === slot) return state.duration;
@@ -29,7 +30,7 @@ export function sprintCueDuration(state, blockIndex, roundIndex, game, profile) 
   const mechanism = boss ? `boss:${game.id}`
     : game.mechanism?.(profile) || legacyMechanisms[game.id] || game.type || game.id;
   const lesson = profile.openingLesson || '';
-  const key = `${mechanism}:${profile.tier}:${lesson}`;
+  const key = `${mechanism}:${game.campaignTier ?? profile.tier}:${lesson}`;
   const first = !state.seen.has(key);
   state.seen.add(key);
 

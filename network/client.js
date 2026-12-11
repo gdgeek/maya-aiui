@@ -1,5 +1,7 @@
 import { PUBLIC_ORIGIN, API_BASE, GAME_ID } from './config.js';
 import { deviceSignatureHeaders, requireSigningCrypto, signingCredentials } from './request-signature.js';
+import { getAgentDeviceId } from './device-identity.js';
+import { canonicalAvatarUrl, clearAvatarCache } from './avatar-sprite.js';
 
 const SESSION_KEY = 'leqi-device-session-v1';
 const PENDING_KEY = 'leqi-pending-result-v1';
@@ -80,7 +82,19 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     if ((saved?.deviceBound || saved?.rokidBound) && saved.accessToken !== confirmedDeviceToken) return null;
     return saved;
   }
+  function localAvatarSession() {
+    const saved = storedSession();
+    if (!saved?.deviceBound) return null;
+    try { return saved.agentDeviceId === getAgentDeviceId() ? saved : null; } catch { return null; }
+  }
+  function saveSession(next) {
+    const previous = storedSession();
+    write(SESSION_KEY, next);
+    if (previous?.user.id !== next.user.id || previous?.user.avatarUrl !== next.user.avatarUrl
+      || previous?.agentDeviceId !== next.agentDeviceId) clearAvatarCache(storage);
+  }
   function clearSession() {
+    clearAvatarCache(storage);
     linkedConfirmationRevision++;
     confirmedDeviceToken = null;
     remove(SESSION_KEY);
@@ -98,7 +112,7 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
     const { id, nickname, phoneVerified, phoneMasked } = data.user;
     return { origin, accessToken: data.accessToken, expiresAt: data.expiresAt, deviceBound: true,
       ...(signed ? { bindingId: data.bindingId, signingKey: data.signingKey } : {}),
-      agentDeviceId, user: { id, nickname, phoneVerified, phoneMasked } };
+      agentDeviceId, user: { id, nickname, phoneVerified, phoneMasked, avatarUrl: canonicalAvatarUrl(data.user.avatarUrl, id, origin) } };
   }
   async function request(path, { method = 'GET', body, token, signal } = {}) {
     const base = serviceOrigin(origin);
@@ -218,15 +232,32 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
   }
 
   function acceptSession(value, preservePending = false) {
-    write(SESSION_KEY, value);
+    saveSession(value);
     linkedConfirmationRevision++;
     confirmedDeviceToken = value.deviceBound || value.rokidBound ? value.accessToken : null;
     if (!preservePending) remove(PENDING_KEY);
     remove(PAIRING_KEY);
   }
 
+  function queueChallengeAfterBinding() {
+    const bound = session();
+    if (!bound?.deviceBound) return;
+    // Keep this one-use navigation intent with the just-verified session.
+    try { saveSession({ ...bound, challengeAfterBindingUntil: clock() + 30_000 }); }
+    catch { /* The player can still choose Challenge on the home page. */ }
+  }
+
+  function consumeChallengeAfterBinding() {
+    const saved = storedSession();
+    if (!saved?.challengeAfterBindingUntil) return false;
+    const { challengeAfterBindingUntil, ...bound } = saved;
+    try { saveSession(bound); } catch { return false; }
+    return Boolean(session()?.deviceBound && challengeAfterBindingUntil >= clock());
+  }
+
   return {
-    origin, session, storedSession, clearSession, request,
+    origin, session, storedSession, localAvatarSession, clearSession, request,
+    queueChallengeAfterBinding, consumeChallengeAfterBinding,
     lockLinkedSession() { linkedConfirmationRevision++; confirmedDeviceToken = null; },
     async confirmDeviceSession(agentDeviceId, signal) {
       const revision = ++linkedConfirmationRevision;
@@ -259,7 +290,8 @@ export function createGameClient({ origin = PUBLIC_ORIGIN, storage = globalThis.
         : current.user.phoneMasked === null || typeof current.user.phoneMasked === 'string' ? current.user.phoneMasked : null;
       // Refresh display fields without rotating the bearer or calling
       // acceptSession(), which would discard this owner's queued result.
-      write(SESSION_KEY, { ...current, user: { id: current.user.id, nickname, phoneVerified: true, phoneMasked } });
+      saveSession({ ...current, user: { id: current.user.id, nickname, phoneVerified: true, phoneMasked,
+        avatarUrl: canonicalAvatarUrl(data.user.avatarUrl, current.user.id, origin) } });
       confirmedDeviceToken = current.accessToken;
       return session();
     },

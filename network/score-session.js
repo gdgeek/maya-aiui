@@ -3,8 +3,8 @@ import { sessionStamp } from './client.js';
 
 const isFresh = scoring => scoring?.attempted === 0 && scoring.points === 0;
 
-// Submit a complete sprint when it ends. Campaign progress uses its own API.
-// Existing local checkpoints are never imported into a new cloud attempt.
+// Submit a complete sprint when it ends. Campaign progress stays in memory;
+// collected minigames use separate unlock and highest-record endpoints.
 export function createScoreSession(client, clock = () => Date.now()) {
   let active = null;
   let prepared = null;

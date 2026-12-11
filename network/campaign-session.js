@@ -16,6 +16,8 @@ export function campaignBound(session) {
     && (session.deviceBound === true || session.rokidBound === true));
 }
 
+// Legacy compatibility only: the current game host never instantiates this
+// session, reads campaign saves or sends queued campaign writes.
 // Cloud campaign progress is separate from ranked runs. One exact pending
 // mutation survives a lost response, while later rounds coalesce behind it.
 export function createCampaignSession(client, { storage = globalThis.localStorage, onStatus = () => {},

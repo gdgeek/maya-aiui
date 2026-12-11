@@ -1,5 +1,6 @@
 <script setup>
 import { bindingTicket, gameClient } from '../../network/client.js';
+import { gameplayTelemetry } from '../../network/gameplay-telemetry.js';
 import { scanBindingCode } from '../../network/scanner.js';
 import { getAgentDeviceId } from '../../network/device-identity.js';
 
@@ -7,7 +8,7 @@ const scanGuide = '手机打开「码鸭制造」小程序，点「绑定眼镜�
 const scanAction = { id: 'scan', label: '扫描绑定码' };
 const backAction = { id: 'back', label: '返回游戏' };
 const scanEntryGuardMs = 750;
-const scanHintDelayMs = 5000;
+const scanExitHoldMs = 650;
 const bindingSuccessHoldMs = 900;
 const scanExitKeys = ['Enter', 'GlobalHook', 'Backspace'];
 const emptyRank = { rank: '', name: '', score: '' };
@@ -28,6 +29,7 @@ export default {
     bound: false, busy: false, configured: false, selected: 0,
     scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', confirmationCode: '',
     mine: '', actions: [], period: 'all',
+    telemetryTitle: '',
     firstAction: '', secondAction: '', thirdAction: '', fourthAction: '', fifthAction: '',
     ...rankFields(),
   },
@@ -36,10 +38,15 @@ export default {
     this.hostTarget = '';
     this.bindEntry = query?.entry === 'bind';
     this.upgradeEntry = query?.entry === 'upgrade';
+    this.telemetryEntry = query?.entry === 'telemetry';
   },
   onShow() {
     this.visible = true;
     this.backKeyPending = false;
+    if (this.telemetryEntry) {
+      this.showTelemetrySettings();
+      return;
+    }
     this.setData({ busy: false, configured: gameClient.configured() });
     this.refreshAccount();
     if (this.upgradeEntry || this.data.view === 'verify') {
@@ -56,7 +63,6 @@ export default {
     this.visible = false;
     this.keyHeld = false;
     this.backKeyPending = false;
-    this.scanExitKey = null;
     this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
@@ -64,16 +70,17 @@ export default {
   onUnload() { this.onHide(); },
   onTargetChanged(target) {
     if (this.hostTarget !== target) {
-      this.scanExitKey = null;
+      this.clearScanPress();
       this.backKeyPending = false;
     }
     this.hostTarget = target;
-    if (!this.visible || this.data.view !== 'scan' || this.data.bound || this.data.scanPhase === 'confirm') return;
+    if (!this.visible || this.scanClosing || this.data.view !== 'scan' || this.data.bound || this.data.scanPhase === 'confirm') return;
     if (target === '_blank') this.scan();
     else if (target === '_current') {
       this.revision++;
       this.operation?.abort();
-      this.setData({ busy: false, scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '', status: '双击镜腿触控板，进入全屏扫码' });
+      this.setData({ busy: false, scanPhase: 'waiting', scanTitle: '准备扫码', scanHint: '',
+        status: '双击镜腿触控板，进入全屏扫码' });
     }
   },
   refreshAccount() {
@@ -89,13 +96,21 @@ export default {
       firstAction: first?.label || '', secondAction: second?.label || '',
       thirdAction: third?.label || '', fourthAction: fourth?.label || '', fifthAction: fifth?.label || '' });
   },
+  showTelemetrySettings() {
+    const enabled = gameplayTelemetry.enabled();
+    const toggle = enabled ? { id: 'telemetry-off', label: '关闭' } : { id: 'telemetry-on', label: '开启' };
+    const status = '发送关卡、成败、用时、点击次数及帮助和回看记录，用于改进玩法。';
+    this.setData({ view: 'telemetry', telemetryTitle: enabled ? '玩法统计 · 已开启' : '玩法统计 · 已关闭',
+      status, busy: false, selected: 0, actions: [backAction, toggle],
+      firstAction: backAction.label, secondAction: toggle.label });
+  },
   onKeyDown(event) {
     if (!this.visible) return;
     if (['scan', 'verify'].includes(this.data.view) && scanExitKeys.includes(event.code)) {
       event.preventDefault();
-      if (!event.repeat && Date.now() >= this.scanExitReadyAt) {
-        this.scanExitKey = event.code;
-      }
+      if (event.repeat || this.scanClosing || Date.now() < this.scanExitReadyAt) return;
+      if (this.data.view === 'scan' && event.code !== 'Backspace') this.beginScanPress(event.code);
+      else this.scanExitKey = event.code;
       return;
     }
     if (event.code === 'Backspace') {
@@ -125,9 +140,8 @@ export default {
   onKeyUp(event) {
     if (['scan', 'verify'].includes(this.data.view) && scanExitKeys.includes(event.code)) {
       event.preventDefault();
-      const requested = event.code === this.scanExitKey;
-      this.scanExitKey = null;
-      if (this.visible && requested) this.exitScan();
+      if (this.scanPress?.code === event.code) this.releaseScanPress();
+      else if (event.code === this.scanExitKey) this.exitScan();
       return;
     }
     if (event.code === 'Backspace') {
@@ -139,6 +153,35 @@ export default {
     }
     if (['Enter', 'GlobalHook', 'ArrowDown', 'ArrowUp'].includes(event.code)) event.preventDefault();
     if (['Enter', 'GlobalHook'].includes(event.code)) this.keyHeld = false;
+  },
+  onVoiceWakeup(event) {
+    if (!this.visible || this.data.view !== 'scan') return;
+    const touch = event.keyword === 'clickAiAssist' ||
+      (event.keyword === 'assistant' && this.scanTouchAt != null && Date.now() - this.scanTouchAt <= 1750);
+    if (!touch) return;
+    event.preventDefault();
+    this.exitScan(true);
+  },
+  clearScanPress() {
+    if (this.scanPress?.timer != null) clearTimeout(this.scanPress.timer);
+    this.scanPress = null;
+    this.scanExitKey = null;
+  },
+  beginScanPress(code) {
+    if (this.scanPress && !(code === 'Enter' && this.scanPress.code === 'GlobalHook')) return;
+    this.clearScanPress();
+    const startedAt = Date.now();
+    if (code === 'GlobalHook') this.scanTouchAt = startedAt;
+    const press = { code, startedAt };
+    this.scanPress = press;
+    press.timer = setTimeout(() => {
+      if (this.scanPress === press && this.visible && this.data.view === 'scan') this.exitScan(true);
+    }, scanExitHoldMs);
+  },
+  releaseScanPress() {
+    const held = Date.now() - this.scanPress.startedAt >= scanExitHoldMs;
+    this.clearScanPress();
+    if (held) this.exitScan(true);
   },
   tapFirst() { this.activate(this.data.actions[0]?.id); },
   tapSecond() { this.activate(this.data.actions[1]?.id); },
@@ -156,6 +199,15 @@ export default {
       return;
     }
     if (this.data.busy) return;
+    if (this.telemetryEntry) {
+      if (action === 'telemetry-on' || action === 'telemetry-off') {
+        const desired = action === 'telemetry-on';
+        const enabled = gameplayTelemetry.setEnabled(desired);
+        this.showTelemetrySettings();
+        if (enabled !== desired) this.setData({ status: '设置未保存，请重新尝试。' });
+      }
+      return;
+    }
     if (action === 'scan') this.openScanner();
     else if (action === 'board') this.showLeaderboard();
     else if (action === 'retry') this.retryResult();
@@ -173,7 +225,7 @@ export default {
     this.clearBindingFeedback();
     this.keyHeld = false;
     this.backKeyPending = false;
-    this.scanExitKey = null;
+    this.scanTouchAt = null;
     this.scanClosing = false;
     // The host can deliver a second confirmation event after opening this page.
     this.scanExitReadyAt = Date.now() + scanEntryGuardMs;
@@ -181,7 +233,7 @@ export default {
       scanTitle: this.data.bound ? '眼镜已绑定' : '准备扫码', scanHint: '',
       status: this.data.bound ? '眼镜已绑定' : '正在准备相机' });
     if (this.data.bound) {
-      this.bindingReturnTimer = setTimeout(() => this.exitScan(), bindingSuccessHoldMs);
+      this.bindingReturnTimer = setTimeout(() => this.exitScan(true), bindingSuccessHoldMs);
       return;
     }
     return this.scan();
@@ -213,19 +265,19 @@ export default {
       console.warn('[binding] scan sound unavailable', String(error));
     }
   },
-  exitScan() {
+  exitScan(goHome = false) {
     if (!this.visible || !['scan', 'verify'].includes(this.data.view) || this.scanClosing || Date.now() < this.scanExitReadyAt) return;
     this.scanClosing = true;
-    this.scanExitKey = null;
     this.clearBindingFeedback();
     this.revision++;
     this.operation?.abort();
     this.setData({ busy: false, scanPhase: this.data.bound ? 'success' : 'waiting', confirmationCode: '' });
-    if (this.bindEntry) wx.navigateBack();
+    if (goHome === true || this.bindEntry) wx.navigateBack();
     else this.showAccount();
   },
+  exitScanToHome() { this.exitScan(true); },
   showBindingSuccess() {
-    this.setData({ scanPhase: 'success', scanTitle: '眼镜绑定成功', scanHint: '', confirmationCode: '', status: '眼镜绑定成功，正在返回' });
+    this.setData({ scanPhase: 'success', scanTitle: '眼镜绑定成功', scanHint: '', confirmationCode: '', status: '挑战准备开工！' });
     if (typeof Sound === 'function') {
       try {
         this.bindingSound = new Sound('/assets/repair.wav');
@@ -238,9 +290,14 @@ export default {
         console.warn('[binding] success sound unavailable', String(error));
       }
     }
-    this.bindingReturnTimer = setTimeout(() => this.exitScan(), bindingSuccessHoldMs);
+    this.bindingReturnTimer = setTimeout(() => {
+      if (!this.visible || this.data.view !== 'scan' || !this.data.bound) return;
+      gameClient.queueChallengeAfterBinding?.();
+      this.exitScan(true);
+    }, bindingSuccessHoldMs);
   },
   clearBindingFeedback() {
+    this.clearScanPress();
     this.clearScanSound();
     if (this.bindingReturnTimer != null) clearTimeout(this.bindingReturnTimer);
     this.bindingReturnTimer = null;
@@ -254,7 +311,7 @@ export default {
   showConfirmation(code, revision) {
     if (!this.visible || revision !== this.revision) return;
     this.setData({ scanPhase: 'confirm', scanTitle: '核对绑定数字', confirmationCode: `${code.slice(0, 3)} ${code.slice(3)}`,
-      scanHint: '', status: '对照小程序中的数字，点击「数字一致，确认绑定」' });
+      scanHint: '', status: '数字一样？在小程序点确认。' });
   },
   async upgradeBinding() {
     if (!gameClient.needsSigningUpgrade()) { this.showAccount(); return; }
@@ -281,7 +338,7 @@ export default {
     }
   },
   async scan() {
-    if (this.data.bound || this.data.busy) return;
+    if (this.scanClosing || this.data.bound || this.data.busy) return;
     if (!gameClient.configured()) {
       this.setData({ scanPhase: 'error', scanTitle: '绑定服务不可用', scanHint: '请返回游戏，稍后重试', status: '绑定服务尚未配置' });
       return;
@@ -295,7 +352,6 @@ export default {
     this.operation = new AbortController();
     const { signal } = this.operation;
     this.setData({ busy: true, scanPhase: 'device', scanTitle: '正在准备扫码', scanHint: '', status: '正在读取眼镜身份…' });
-    let hintTimer = null;
     try {
       const agentDeviceId = getAgentDeviceId();
       if (!this.visible || revision !== this.revision) return;
@@ -309,12 +365,7 @@ export default {
         this.showBindingSuccess();
         return;
       }
-      this.setData({ scanPhase: 'camera', scanTitle: '扫描绑定码', status: '允许相机访问，将手机二维码对准框内' });
-      hintTimer = setTimeout(() => {
-        if (this.visible && revision === this.revision) {
-          this.setData({ status: '还没识别到：调亮手机屏幕，避开反光并拿稳' });
-        }
-      }, scanHintDelayMs);
+      this.setData({ scanPhase: 'camera', scanTitle: '扫描绑定码', status: '对准小程序绑定码' });
       const raw = await scanBindingCode({
         signal,
         accept(value) {
@@ -322,12 +373,10 @@ export default {
           catch { return false; }
         },
       });
-      if (hintTimer != null) clearTimeout(hintTimer);
-      hintTimer = null;
       if (!this.visible || revision !== this.revision) return;
       this.playScanDetected();
       this.setData({ scanPhase: 'binding', scanTitle: '正在绑定眼镜',
-        scanHint: '短提示音表示读到了二维码，请等待「眼镜绑定成功」后自动返回。', status: '已读到二维码，正在绑定眼镜…' });
+        scanHint: '', status: '已读到二维码，正在绑定眼镜…' });
       const saved = await gameClient.claim(raw, agentDeviceId, signal, showConfirmation);
       if (!this.visible || revision !== this.revision) return;
       gameClient.acceptSession(saved);
@@ -341,14 +390,10 @@ export default {
         const status = error.code === 'DEVICE_ALREADY_BOUND' ? '这副眼镜已有绑定，请先在原微信账号的小程序解除绑定'
           : error.message || '本次操作未完成，请稍后重试';
         const scanHint = ['TICKET_EXPIRED', 'DEVICE_PAIRING_EXPIRED'].includes(error.code)
-          ? '手机留在绑定码页等待新码；刷新失败点「重试获取绑定码」。单击退出后重新扫码。'
-          : error.code === 'DEVICE_ALREADY_BOUND'
-            ? '原微信账号在小程序首页点「解除眼镜绑定」，再用新账号获取绑定码。'
-            : '处理上方提示后，可点「重新尝试」；也可单击镜腿退出，再进入扫码页。';
+          ? '等手机刷新绑定码，再试一次。' : '';
         this.setData({ scanPhase: 'error', scanTitle, scanHint, status, confirmationCode: '' });
       }
     } finally {
-      if (hintTimer != null) clearTimeout(hintTimer);
       if (revision === this.revision) {
         this.setData({ busy: false });
       }
@@ -421,9 +466,10 @@ export default {
 </script>
 
 <page>
-  <view class="account">
-    <view ink:if="{{view === 'account'}}" class="account-section">
-      <text class="heading">{{nickname}} {{phone}}</text>
+  <view class="account {{view === 'scan' ? 'scan-account' : ''}}">
+    <view ink:if="{{view === 'account' || view === 'telemetry'}}" class="account-section">
+      <text ink:if="{{view === 'telemetry'}}" class="heading">{{telemetryTitle}}</text>
+      <text ink:else class="heading">{{nickname}} {{phone}}</text>
       <text class="status">{{status}}</text>
       <view class="actions">
         <button ink:if="{{firstAction}}" class="action {{selected === 0 ? 'selected' : ''}}"
@@ -456,34 +502,37 @@ export default {
         <button class="action {{selected === 2 ? 'selected' : ''}}" bindtap="showAccount">返回账号</button>
       </view>
     </view>
-    <view ink:if="{{view === 'scan' || view === 'verify'}}" class="finder">
-      <text class="finder-title">{{scanTitle}}</text>
-      <text ink:if="{{confirmationCode}}" class="confirmation-code">{{confirmationCode}}</text>
-      <text ink:if="{{!bound || view === 'verify'}}" class="finder-status">{{status}}</text>
-      <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device')}}" class="finder-card-guide">
-        <text>手机小程序点「绑定眼镜」</text>
-        <text>按提示登录、授权手机号，获取绑定码</text>
-      </view>
-      <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device' || scanPhase === 'camera')}}" class="finder-body">
-        <view ink:if="{{scanPhase === 'camera'}}" class="finder-frame"></view>
-        <view class="finder-guide">
-          <text>1. 手机打开「码鸭制造」小程序，点「绑定眼镜」，按提示登录、授权手机号。</text>
-          <text>2. 翻到最后一页获取绑定码；有「生成绑定码」就点一下。</text>
-          <text>3. 允许相机访问，将带倒计时的完整二维码对准框内，拿稳等待自动识别。</text>
+    <view ink:if="{{view === 'scan' && !bound && (scanPhase === 'waiting' || scanPhase === 'device' || scanPhase === 'camera')}}" class="scan-tutorial">
+      <view class="scan-art">
+        <image class="scan-drawing" src="/assets/scan-tutorial/maya.png" mode="scaleToFill" />
+        <view class="scan-copy">
+          <text class="scan-line">微信搜「码鸭制造」</text>
+          <text class="scan-line">点「绑定眼镜」</text>
+          <text class="scan-line scan-lead">亮码对准框，开工！</text>
+        </view>
+        <view ink:if="{{scanPhase === 'camera'}}" class="scan-reticle">
+          <view class="scan-corner scan-corner-tl" />
+          <view class="scan-corner scan-corner-tr" />
+          <view class="scan-corner scan-corner-bl" />
+          <view class="scan-corner scan-corner-br" />
+          <view class="scan-beam" />
         </view>
       </view>
-      <view ink:if="{{!bound && (scanPhase === 'waiting' || scanPhase === 'device' || scanPhase === 'camera')}}" class="finder-notes">
-        <text>读到码会响短音；看到数字后，在小程序核对并确认。</text>
-        <text>扫不到：调亮手机屏幕、避开反光。码过期后，等手机自动刷新。</text>
-      </view>
+      <text class="scan-controls">{{scanPhase === 'waiting' ? '双击进全屏 · 长按回首页' : '长按回首页'}}</text>
+    </view>
+    <view ink:elif="{{view === 'scan' || view === 'verify'}}" class="finder">
+      <text class="finder-title">{{scanTitle}}</text>
+      <text ink:if="{{confirmationCode}}" class="confirmation-code">{{confirmationCode}}</text>
+      <text class="finder-status">{{status}}</text>
       <text ink:if="{{!bound && scanHint}}" class="finder-hint">{{scanHint}}</text>
       <view ink:if="{{scanPhase === 'error'}}" class="actions">
         <button class="action finder-retry" bindtap="retryScan">重新尝试</button>
         <button class="action finder-return" bindtap="returnToGame">返回游戏</button>
       </view>
-      <text ink:if="{{!bound || view === 'verify'}}" class="finder-exit" bindtap="exitScan">单击镜腿返回</text>
+      <text ink:if="{{view === 'verify'}}" class="finder-exit" bindtap="exitScan">单击镜腿返回</text>
+      <text ink:elif="{{scanPhase !== 'success' && scanPhase !== 'error'}}" class="finder-exit" bindtap="exitScanToHome">长按回首页</text>
     </view>
-    <text ink:if="{{view === 'account' || view === 'board'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
+    <text ink:if="{{view === 'account' || view === 'board' || view === 'telemetry'}}" class="hint">{{view === 'board' && period === 'week' ? '周一00:00起 · 北京时间 · 滑动选项' : '滑动选择 · 单击确认'}}</text>
   </view>
 </page>
 
@@ -500,22 +549,36 @@ export default {
 .rank { width: 18px; }
 .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .mine { font-size: 12px; line-height: 15px; color: #b8b8b8; }
+.scan-tutorial { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.scan-account { padding: 4px 16px; }
+.scan-art { position: relative; overflow: hidden; width: 100%; max-width: 250px; height: 110px; }
+.scan-drawing { width: 100%; height: 100%; }
+.scan-copy { position: absolute; top: 28%; left: 62%; right: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; background: #000000; }
+.scan-line { color: #dddddd; font-size: 10px; line-height: 14px; white-space: nowrap; }
+.scan-lead { color: #ffffff; font-weight: bold; }
+.scan-controls { color: #b8b8b8; font-size: 11px; line-height: 15px; text-align: center; }
+.scan-reticle { position: absolute; left: 38%; right: 38%; top: 32%; bottom: 24%; }
+.scan-corner { position: absolute; width: 13px; height: 11px; border-color: #ffffff; border-style: solid; border-width: 0; animation: scan-pulse 1.6s ease-in-out infinite; }
+.scan-corner-tl { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+.scan-corner-tr { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+.scan-corner-bl { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+.scan-corner-br { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+.scan-beam { position: absolute; top: 50%; left: 7px; right: 7px; height: 1px; background: #ffffff; animation: scan-pulse 1.6s ease-in-out infinite; }
+@keyframes scan-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
 .finder { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid #ffffff; }
 .finder-title { font-size: 18px; font-weight: bold; line-height: 24px; text-align: center; }
 .confirmation-code { font-size: 34px; font-weight: bold; line-height: 40px; text-align: center; }
 .finder-status { font-size: 14px; line-height: 19px; text-align: center; }
-.finder-card-guide { font-size: 12px; line-height: 17px; color: #cccccc; text-align: center; }
-.finder-body, .finder-notes, .finder-hint { display: none; }
-.finder-guide { display: flex; flex-direction: column; gap: 6px; flex: 1; font-size: 13px; line-height: 18px; }
 .finder-hint { font-size: 13px; line-height: 18px; color: #cccccc; text-align: center; }
-.finder-frame { width: 108px; height: 108px; flex-shrink: 0; border: 2px solid #b8b8b8; }
 .finder-retry, .finder-return { padding: 5px 12px; font-size: 14px; line-height: 19px; }
 .finder-exit { font-size: 12px; line-height: 16px; color: #cccccc; }
 @media (target: _blank) {
+  .scan-account { padding: 4px 8px; }
+  .scan-art { max-width: 270px; height: 120px; }
+  .scan-line { font-size: 11px; line-height: 15px; }
   .finder { padding: 12px 8px; gap: 8px; }
-  .finder-card-guide { display: none; }
-  .finder-body { display: flex; flex-direction: row; align-items: center; gap: 12px; align-self: stretch; }
-  .finder-notes { display: flex; flex-direction: column; gap: 4px; align-self: stretch; font-size: 12px; line-height: 17px; color: #cccccc; }
-  .finder-hint { display: flex; }
 }
 </style>

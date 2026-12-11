@@ -122,12 +122,12 @@ async function loadGame({ session = null, stored = session, checkpoint, query = 
     identity(next, storedValue = next) { current = next; saved = storedValue; } };
 }
 
-function assertMenu(page, bound, checking = false) {
+function assertMenu(page, bound) {
   assert.equal(page.phase, 'ready');
   assert.equal(page.data.showChoices, true);
-  assert.equal(page.data.action, bound ? '冲分模式' : '单机开局');
-  assert.equal(page.data.secondaryLabel, bound ? '战役模式' : checking ? '正在验证绑定' : '扫码绑定微信');
-  assert.equal(page.data.secondaryAction, bound ? 'campaign' : 'bind');
+  assert.equal(page.data.action, '战役模式');
+  assert.equal(page.data.secondaryLabel, '挑战模式');
+  assert.equal(page.data.secondaryAction, bound ? 'challenge' : 'bind');
 }
 
 function assertHomeAnimates(game) {
@@ -144,7 +144,7 @@ function savedCampaign() {
   };
 }
 
-test('unbound home rotates local play and scanning, and its second choice cannot enter campaign', async () => {
+test('unbound home rotates campaign and challenge, with the challenge entry opening binding', async () => {
   const game = await loadGame();
   const { page, renderAt, select, calls, navigations } = game;
   page.showHome(game.now());
@@ -162,16 +162,20 @@ test('unbound home rotates local play and scanning, and its second choice cannot
   assert.equal(calls.begin, 0);
   assert.equal(calls.progressGet, 0);
   await select(0);
-  assert.equal(page.mode, 'sprint');
-  assert.equal(page.phase, 'cue');
-  assert.equal(page.lives, 3);
+  assert.equal(page.mode, 'campaign');
+  assert.equal(page.phase, 'story');
+  assert.equal(page.lives, 4);
+  assert.equal(page.checkpoint.offset, 0);
+  assert.equal(page.scoring.points, 0);
+  assert.equal(calls.progressGet, 0);
+  assert.equal(calls.progressPut, 0);
   assert.equal(calls.begin, 0);
   assert.equal(calls.finish, 0);
 });
 
 test('verified home rotates both modes and its highlighted choice invokes the real selected mode', async t => {
   for (const index of [0, 1]) {
-    await t.test(index === 0 ? 'first highlight starts ranked sprint' : 'second highlight starts a fresh four-life campaign', async () => {
+    await t.test(index === 0 ? 'left highlight starts a fresh four-life campaign' : 'right highlight starts ranked sprint', async () => {
       const game = await loadGame({ session: verifiedSession() });
       const { page, calls, renderAt, select } = game;
       await game.openHome();
@@ -183,11 +187,11 @@ test('verified home rotates both modes and its highlighted choice invokes the re
       assert.equal(page.data.homeIndex, 0);
       const reads = calls.progressGet;
       await select(index);
-      assert.equal(page.mode, index === 0 ? 'sprint' : 'campaign');
-      assert.equal(page.lives, index === 0 ? 3 : 4);
+      assert.equal(page.mode, index === 0 ? 'campaign' : 'sprint');
+      assert.equal(page.lives, index === 0 ? 4 : 3);
       assert.equal(page.scoring.points, 0);
-      assert.equal(calls.begin, index === 0 ? 1 : 0);
-      assert.equal(reads, 1);
+      assert.equal(calls.begin, index === 0 ? 0 : 1);
+      assert.equal(reads, 0);
       assert.equal(calls.progressGet, reads, 'choosing either mode does not reload campaign progress');
       assert.equal(calls.finish, 0);
       assert.deepEqual(game.navigations, []);
@@ -195,40 +199,27 @@ test('verified home rotates both modes and its highlighted choice invokes the re
   }
 });
 
-test('campaign selection resumes at the next stage from the cloud save', async () => {
-  const checkpoint = savedCampaign();
-  const game = await loadGame({ session: verifiedSession(), checkpoint });
-  const { page, calls, select } = game;
+test('campaign selection ignores an existing cloud save and starts with four lives at stage one', async () => {
+  const game = await loadGame({ session: verifiedSession(), checkpoint: savedCampaign() });
+  const { page, calls } = game;
   await game.openHome();
-  await select(1);
-  assert.equal(page.mode, 'campaign');
-  assert.equal(page.phase, 'cue');
-  assert.deepEqual(page.checkpoint, checkpoint);
-  assert.equal(page.game.id, 'strange-12');
-  assert.equal(page.lives, 2);
-  assert.equal(page.data.hearts.length, 4);
-  assert.deepEqual(page.scoring, checkpoint.scoring);
-  assert.deepEqual(page.campaignRecord, checkpoint);
-  assert.equal(page.campaignRecord.offset, 6);
-  assert.equal(page.campaignRecord.lives, 2);
-  assert.equal(page.campaignRecord.score, 6);
-  assert.equal(calls.progressGet, 1);
-  assert.equal(calls.progressPut, 0, 'opening a save does not write to the cloud');
-  assert.equal(calls.begin, 0);
-  assert.equal(calls.finish, 0);
-  page.onUnload();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(calls.begin, 0);
-  assert.equal(calls.finish, 0);
+  assert.equal(page.data.left, '三轮战役 · 每 20 关保存');
+  await game.select(0);
+  assert.equal(page.mode, 'campaign'); assert.equal(page.phase, 'story');
+  assert.equal(page.checkpoint.offset, 0); assert.equal(page.lives, 4);
+  assert.equal(page.checkpoint.score, 0); assert.equal(page.scoring.attempted, 0);
+  assert.equal(calls.progressGet, 0); assert.equal(calls.progressPut, 0);
+  assert.equal(calls.begin, 0); assert.equal(calls.finish, 0);
+  page.onUnload(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.progressGet, 0); assert.equal(calls.progressPut, 0); assert.equal(calls.finish, 0);
 });
 
 test('returning from campaign help restores both home choices and sprint can start normally', async () => {
   const game = await loadGame({ session: verifiedSession(), checkpoint: savedCampaign() });
   const { page, calls, select } = game;
   await game.openHome();
-  await select(1);
+  await select(0);
   const checkpoint = page.checkpoint;
-  const record = structuredClone(page.campaignRecord);
   page.showHelp(game.now() + 10);
   assert.equal(page.phase, 'help');
   await page.returnToStart();
@@ -236,11 +227,11 @@ test('returning from campaign help restores both home choices and sprint can sta
   assert.equal(page.data.homeIndex, 0);
   assert.deepEqual(page.checkpoint.scoring, checkpoint.scoring);
   assert.equal(page.checkpoint.offset, checkpoint.offset);
-  assert.deepEqual(page.campaignRecord, record);
+  assert.equal(page.data.left, '原战役最高到第1关');
   assert.equal(calls.progressPut, 0);
   assert.equal(calls.begin, 0);
   assert.equal(calls.finish, 0);
-  await select(0);
+  await select(1);
   assert.equal(page.mode, 'sprint');
   assert.equal(page.phase, 'cue');
   assert.equal(page.scoring.points, 0);
@@ -258,23 +249,36 @@ test('direct primary and secondary controls select their own actions regardless 
 
   const campaign = await loadGame({ session: verifiedSession() });
   await campaign.openHome();
-  campaign.renderAt(campaign.page.phaseAt);
-  campaign.page.pressSecondary();
+  campaign.renderAt(campaign.page.phaseAt + 2600);
+  campaign.page.pressAction();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(campaign.page.mode, 'campaign');
   assert.equal(campaign.calls.begin, 0);
 
   const sprintGame = await loadGame({ session: verifiedSession() });
   await sprintGame.openHome();
-  sprintGame.renderAt(sprintGame.page.phaseAt + 2600);
-  sprintGame.page.pressAction();
+  sprintGame.renderAt(sprintGame.page.phaseAt);
+  sprintGame.page.pressSecondary();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(sprintGame.page.mode, 'sprint');
   assert.equal(sprintGame.calls.begin, 1);
-  assert.equal(sprintGame.calls.progressGet, 1);
+  assert.equal(sprintGame.calls.progressGet, 0);
 });
 
-test('revoked or unverified identity cannot use a stale campaign highlight', async t => {
+test('the offline home opens gameplay statistics without starting a game', async () => {
+  const { page, navigations, now } = await loadGame();
+  page.offline = true;
+  page.showHome(now());
+  assert.equal(page.data.accountAvailable, false);
+  page.onKeyDown({ code: 'ArrowDown', preventDefault() {} });
+  assert.deepEqual(navigations, ['/pages/account/index?entry=telemetry']);
+  assert.equal(page.phase, 'ready');
+  page.startCampaign(now());
+  page.openTelemetrySettings();
+  assert.equal(navigations.length, 1);
+});
+
+test('revoked or unverified identity cannot use a direct or stale challenge entry', async t => {
   const cases = [
     ['unbound', null, null, false],
     ['cached bearer awaiting verification', null, verifiedSession(), false],
@@ -287,13 +291,18 @@ test('revoked or unverified identity cannot use a stale campaign highlight', asy
       const game = await loadGame({ session: verifiedSession() });
       const { page, calls } = game;
       await game.openHome();
-      game.renderAt(page.phaseAt + 2600);
-      assert.equal(page.data.homeIndex, 1);
+      game.renderAt(page.phaseAt);
+      assert.equal(page.data.homeIndex, 0);
       game.identity(current, stored);
       if (recovering) page.deviceRecovery = new AbortController();
+      await page.startSprint(game.now());
+      assert.equal(page.phase, 'ready');
+      assert.notEqual(page.mode, 'sprint');
+      assert.equal(page.data.action, '战役模式');
       await game.press();
-      assert.notEqual(page.mode, 'campaign');
-      assert.equal(calls.progressGet, 1, 'stale campaign selection does not make another private request');
+      assert.equal(page.mode, 'campaign');
+      assert.equal(page.lives, 4);
+      assert.equal(calls.progressGet, 0, 'local campaign makes no campaign request');
       assert.equal(calls.begin, 0);
       assert.equal(calls.finish, 0);
     });
@@ -305,7 +314,7 @@ test('a legacy campaign query still opens the two-choice home and cannot bypass 
     await t.test(stored ? 'cached identity still needs verification' : 'unbound query offers scanning', async () => {
       const game = await loadGame({ query: { mode: 'campaign' }, stored });
       game.page.showHome(game.now());
-      assertMenu(game.page, false, Boolean(stored));
+      assertMenu(game.page, false);
       if (stored) assert.equal(game.page.data.accountAvailable, false);
       await game.select(1);
       assert.notEqual(game.page.mode, 'campaign');
@@ -316,36 +325,20 @@ test('a legacy campaign query still opens the two-choice home and cannot bypass 
   }
 });
 
-test('failed startup progress disables binding until a foreground check preloads the campaign', async () => {
+test('an unavailable historical campaign endpoint never blocks startup, selection or foreground return', async () => {
   const game = await loadGame({ session: verifiedSession(), failCampaignGet: true });
   const { page, calls } = game;
-  await game.openHome();
-  assert.equal(page.data.action, '单机开局');
-  assert.equal(page.data.secondaryLabel, '绑定微信');
-  assert.equal(page.data.secondaryDisabled, true);
-  assert.equal(page.data.secondaryAction, 'bind-disabled');
-  assert.notEqual(page.mode, 'campaign');
-  assert.equal(calls.progressGet, 1);
-  assert.equal(calls.begin, 0);
-  assert.equal(calls.finish, 0);
-  assert.match(page.data.prompt, /离线模式/);
-  game.renderAt(page.phaseAt + 2600);
-  assert.equal(page.data.homeIndex, 0);
-  page.pressSecondary();
-  assert.deepEqual(game.navigations, []);
-  assert.equal(calls.progressGet, 1);
-  game.campaignFailure(false);
-  page.onHide();
-  page.onShow();
-  await new Promise(resolve => setImmediate(resolve));
-  assertMenu(page, true);
-  assert.notEqual(page.mode, 'campaign');
-  assert.equal(calls.progressGet, 2);
-  await game.select(1);
-  assert.equal(page.mode, 'campaign');
-  assert.equal(calls.progressGet, 2);
-  assert.equal(calls.begin, 0);
-  assert.equal(calls.finish, 0);
+  await game.openHome(); assertMenu(page, true);
+  assert.equal(calls.progressGet, 0); assert.equal(calls.progressPut, 0);
+  await game.select(0); assert.equal(page.mode, 'campaign'); assert.equal(page.checkpoint.offset, 0);
+  page.onHide(); page.onShow();
+  assert.equal(page.mode, 'campaign'); assert.equal(page.checkpoint.offset, 0);
+  page.showHelp(game.now() + 10); await page.returnToStart();
+  assertMenu(page, true); await game.select(0);
+  assert.equal(page.checkpoint.offset, 0); assert.equal(page.lives, 4);
+  assert.equal(calls.progressGet, 0); assert.equal(calls.progressPut, 0);
+  assert.equal(calls.begin, 0); assert.equal(calls.finish, 0);
+  page.onUnload();
 });
 
 function pixels(style, field) {
@@ -387,7 +380,7 @@ test('both real home labels fit narrow and native widths with and without the id
   }
 });
 
-test('a secondary label change refits its style even when the primary label and visible identity stay the same', async t => {
+test('binding changes keep both menu labels in place while switching the right action', async t => {
   for (const width of [150, 200, 448]) {
     await t.test(`${width}px with an unchanged identity row`, async () => {
       const current = verifiedSession();
@@ -396,24 +389,19 @@ test('a secondary label change refits its style even when the primary label and 
       page.showHome(game.now());
       assertChoiceLabelsFit(page);
       const nickname = page.data.playerNickname;
-      const primary = page.data.action;
-      const previousFont = pixels(page.data.secondaryLabelStyle, 'font-size');
-      // A non-bound legacy session can still play sprint, but must be offered
-      // scanning. This changes only the secondary label, leaving the identity
-      // row and primary action intact so header caching cannot hide a resize.
       game.identity({ ...current, deviceBound: false });
       page.showHome(game.now() + 1);
       assert.equal(page.data.playerNickname, nickname);
-      assert.equal(page.data.action, primary);
-      assert.equal(page.data.secondaryLabel, '扫码绑定微信');
+      assert.equal(page.data.action, '战役模式');
+      assert.equal(page.data.secondaryLabel, '挑战模式');
+      assert.equal(page.data.secondaryAction, 'bind');
       assertChoiceLabelsFit(page);
-      assert.ok(pixels(page.data.secondaryLabelStyle, 'font-size') < previousFont,
-        'the longer scanning label gets a new smaller size despite unchanged identity and primary action');
       game.identity(current);
       page.showHome(game.now() + 2);
-      assert.equal(page.data.secondaryLabel, '战役模式');
+      assert.equal(page.data.action, '战役模式');
+      assert.equal(page.data.secondaryLabel, '挑战模式');
+      assert.equal(page.data.secondaryAction, 'challenge');
       assertChoiceLabelsFit(page);
-      assert.equal(pixels(page.data.secondaryLabelStyle, 'font-size'), previousFont);
     });
   }
 });
